@@ -2,4 +2,11 @@
 name = "nexus-analysis"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+description = "NEXUS DJ music analysis: BPM, beat grid, key/Camelot, transients, waveforms"
 [dependencies]
+rustfft.workspace = true
+serde.workspace = true
+nexus-dsp.workspace = true
+[dev-dependencies]
+nexus-media.workspace = true
