@@ -1,0 +1,76 @@
+# NEXUS DJ — 1.0 Professional Edition
+
+Logiciel DJ desktop deux platines (Windows 10/11, macOS) : lecture simultanée de deux morceaux, table de mixage, effets, analyse musicale (BPM, tonalité, Camelot), bibliothèque SQLite, gestion des clés USB, contrôleurs MIDI. Fonctionne entièrement hors ligne, sur vos fichiers locaux (disque, SSD externe, clé USB). Aucun service de streaming.
+
+![Capture](docs/img/nexus-dj.png)
+
+## Ce qui est livré
+
+| Élément | Emplacement |
+|---|---|
+| Moteur audio natif (Rust) | `engine/` — crates `dsp`, `media`, `analysis`, `library`, `engine` |
+| Application (Electron + React + TypeScript + Vite + Tailwind + Zustand) | `app/` |
+| Base de données SQLite + migrations | `engine/crates/library/src/schema.rs` |
+| Tests (≈ 100 Rust, 18 unitaires UI, 22 E2E Electron) | `engine/crates/*/tests`, `app/tests`, `app/e2e` |
+| Fixtures audio (MP3, WAV, FLAC, AIFF, AAC, M4A/ALAC, OGG, 96 kHz, mono, corrompus) | `engine/fixtures/` (régénérables : `scripts/make_fixtures.py`) |
+| Packaging (NSIS Windows, DMG macOS, AppImage Linux) | `app/electron-builder.yml`, `.github/workflows/build.yml` |
+| Documentation | `docs/` |
+
+Documentation :
+
+- [Guide utilisateur](docs/GUIDE_UTILISATEUR.md)
+- [Guide de dépannage audio](docs/DEPANNAGE_AUDIO.md)
+- [Contrôleurs MIDI](docs/MIDI.md)
+- [Architecture et protocole](docs/ARCHITECTURE.md)
+- [Rapport de tests et validations restantes](docs/TESTS.md)
+- [Licences tierces](THIRD_PARTY_LICENSES.md)
+
+## Fonctionnalités (toutes reliées au moteur audio)
+
+- **2 platines indépendantes** : play/pause, cue type CDJ (preview au maintien), pitch ±8/16/50 %, key lock (time-stretch WSOLA, tonalité préservée), changement de tonalité ±12 demi-tons, pitch bend, sync tempo + phase (et sync permanent), 8 hot cues (couleur, nom), loops (auto 1/4 à 32 temps, in/out, reloop, ½, ×2, mémorisation), beat jump, quantize, retour au début. Le chargement d’une platine n’interrompt jamais l’autre.
+- **Jog wheels** : rotation synchronisée sur la position réelle (33⅓ tr/min), mode **Vinyl** (scratch réel : la main déplace la tête de lecture, le son suit), mode **CDJ** (pitch bend en lecture, scrub audible à l’arrêt), recherche rapide (Maj).
+- **Mixer** : gain, EQ 3 bandes isolateur (kill total, Linkwitz-Riley 24 dB/oct), filtre LPF/HPF résonant, volume, VU-mètres crête/RMS + clip, PFL, crossfader (progressif, rapide, personnalisé, inversion), master avec **limiteur look-ahead** anti-saturation, sortie casque (cue/master, split).
+- **Préécoute** sur canaux d’une carte multicanale ou sur un second périphérique ; si impossible, l’interface l’indique clairement.
+- **Effets** (3 par platine) : Echo, Reverb, Filter, Flanger, Phaser, Delay, Noise — Dry/Wet, 2 paramètres, synchro BPM, queues d’écho naturelles.
+- **Analyse** : BPM (précision < 0,05 BPM sur les tests), grille rythmique (< 1 ms), tonalité + Camelot + Open Key, transitoires, loudness, waveform 3 bandes mise en cache. Corrections manuelles conservant les valeurs détectées.
+- **Bibliothèque** : import dossier/fichiers/clé USB, tri multicritère, recherche, filtres (BPM, tonalité, Camelot, artiste, genre), recherche harmonique, playlists, favoris, historique, récents, fichiers manquants, explorateur, sauvegarde/restauration. Les fichiers ne sont jamais copiés ni supprimés.
+- **USB** : détection, espace libre, exploration, import, déconnexion sans plantage (lecture en cours poursuivie depuis la mémoire), morceaux marqués indisponibles, **restauration automatique des chemins** au retour (même si la lettre de lecteur change), éjection sécurisée.
+- **MIDI** : détection à chaud, mapping personnalisable, apprentissage (MIDI learn), profils sauvegardés.
+- **Raccourcis clavier** configurables avec détection des conflits.
+- **Paramètres** : audio (API, périphérique, fréquence, buffer, canaux master/casque, son test), interface (thème, luminosité, tailles, couleurs, disposition), bibliothèque, contrôleurs, général (langue FR/EN, démarrage, sauvegarde, historique).
+
+## Installation (utilisateur)
+
+- **Windows** : exécuter `NEXUS-DJ-Setup-1.0.0-x64.exe` (artefact `nexus-dj-windows` du workflow CI), ou décompresser `NEXUS-DJ-1.0.0-win-x64.zip` et lancer `NEXUS DJ.exe`. Les binaires ne sont pas signés : SmartScreen peut demander « Exécuter quand même ».
+- **macOS** : ouvrir le `.dmg` (artefact `nexus-dj-macos`), glisser NEXUS DJ dans Applications, puis clic droit → Ouvrir la première fois (application non notarisée).
+
+## Compilation (développeur)
+
+Prérequis : Rust stable (≥ 1.80), Node.js 22, (Linux : `libasound2-dev`).
+
+```bash
+# Moteur + tests
+cd engine && cargo test --workspace --release
+
+# Application
+cd app
+npm ci
+npm run build:engine     # compile le moteur en release et le copie dans app/resources/bin
+npm run build            # renderer (Vite) + process principal (tsc)
+npm start                # lance l’application
+npm test                 # tests unitaires UI (Vitest)
+npm run e2e              # tests E2E Electron (Linux headless : xvfb-run -a npm run e2e)
+
+# Installateurs
+npm run dist:win         # sous Windows (NSIS + zip). Depuis Linux : cible x86_64-pc-windows-gnu + Wine requis pour NSIS
+npm run dist:mac         # sous macOS (DMG)
+```
+
+Mode développement à chaud : `npm run dev`.
+Variables utiles : `NEXUS_NULL_AUDIO=1` (sortie silencieuse, sans carte son), `NEXUS_USER_DATA=<dossier>` (profil isolé).
+
+## État du projet — honnêteté sur ce qui est validé
+
+- Tous les tests automatisés passent (voir [docs/TESTS.md](docs/TESTS.md)) sur Linux ; le moteur se compile pour Windows (cross-compilation vérifiée) ; le workflow CI construit et teste Windows et macOS sur des machines natives.
+- **Non validé sur matériel réel** (l’environnement de développement n’a ni carte son ni contrôleur) : sortie sur interface audio réelle, latence mesurée, préécoute sur carte multicanale, déconnexion physique d’une carte son ou d’une clé USB, contrôleurs MIDI physiques. Ces points sont implémentés et testés par simulation, la liste des validations matérielles à faire est dans [docs/TESTS.md](docs/TESTS.md).
+- Limites connues : pas d’ASIO (Windows : WASAPI) ; HE-AAC non pris en charge par Symphonia ; analyse BPM pensée pour des tempos constants ; pas encore de sortie LED MIDI ni d’enregistrement du mix.
