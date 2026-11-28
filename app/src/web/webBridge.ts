@@ -125,6 +125,11 @@ export class WebBridge implements NexusBridge {
   private analysisQueue: number[] = [];
   private analyzing = false;
   audioState: AudioContextState | 'starting' = 'starting';
+  private recDest: MediaStreamAudioDestinationNode | null = null;
+  private recorder: MediaRecorder | null = null;
+  private recChunks: Blob[] = [];
+  private recStart = 0;
+  private fsRoots: { id: number; name: string; handle: any }[] = [];
 
   constructor() {
     void this.init().catch((e) => {
@@ -150,6 +155,12 @@ export class WebBridge implements NexusBridge {
     await ctx.audioWorklet.addModule(this.url('nexus-worklet.js'));
     const node = new AudioWorkletNode(ctx, 'nexus-engine', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { bytes } });
     node.connect(ctx.destination);
+    try {
+      this.recDest = ctx.createMediaStreamDestination();
+      node.connect(this.recDest);
+    } catch {
+      /* recording unavailable */
+    }
     node.port.onmessage = (e) => this.onWorklet(e.data);
     this.node = node;
     this.worker = new Worker(this.url('nexus-worker.js'));
@@ -179,6 +190,7 @@ export class WebBridge implements NexusBridge {
   }
 
   private async loadKv() {
+    this.fsRoots = (await idb.get<{ id: number; name: string; handle: any }[]>('kv', 'fs_roots').catch(() => undefined)) ?? [];
     const [pl, hist, settings, seq] = await Promise.all([idb.get<WPlaylist[]>('kv', 'playlists'), idb.get<HistoryEntry[]>('kv', 'history'), idb.get<Record<string, unknown>>('kv', 'settings'), idb.get<typeof this.seq>('kv', 'seq')]);
     this.playlists = pl ?? [];
     this.history = hist ?? [];
@@ -304,12 +316,13 @@ export class WebBridge implements NexusBridge {
     return { ...r, entry_id: null, played_at: null, ...extra };
   }
 
-  private async importFiles(files: File[], folder: string) {
+  private async importFiles(files: File[], folder: string, rels?: string[]) {
     const rep = { scanned: 0, added: 0, updated: 0, unchanged: 0, relinked: 0, failed: 0, cancelled: false, added_ids: [] as number[] };
-    const audio = files.filter((f) => AUDIO_EXT.includes((f.name.split('.').pop() ?? '').toLowerCase()));
-    for (const f of audio) {
+    const pairs = files.map((f, i) => ({ f, rel: rels?.[i] })).filter(({ f }) => AUDIO_EXT.includes((f.name.split('.').pop() ?? '').toLowerCase()));
+    const audio = pairs.map((p) => p.f);
+    for (const { f, rel } of pairs) {
       rep.scanned++;
-      const path = `${folder ? folder + '/' : ''}${(f as any).webkitRelativePath || f.name}`;
+      const path = rel ?? `${folder ? folder + '/' : ''}${(f as any).webkitRelativePath || f.name}`;
       const dup = [...this.tracks.values()].find((t) => t.path === path && t.size === f.size);
       if (dup) {
         rep.unchanged++;
@@ -605,6 +618,47 @@ export class WebBridge implements NexusBridge {
     }
   }
 
+  // ------------------------------------------------------------------ computer folders (File System Access API)
+  private async fsResolve(vpath: string, ask = true): Promise<{ handle: any; root: { id: number; name: string }; parts: string[] }> {
+    const m = /^fs:(\d+)(\/.*)?$/.exec(vpath);
+    if (!m) throw err('bad_request', 'chemin invalide');
+    const root = this.fsRoots.find((r) => r.id === Number(m[1]));
+    if (!root) throw err('not_found', 'Dossier de l’ordinateur introuvable (retiré ?)');
+    let perm = await root.handle.queryPermission?.({ mode: 'read' });
+    if (perm !== 'granted' && ask) perm = await root.handle.requestPermission?.({ mode: 'read' });
+    if (perm !== 'granted') throw err('permission', `Autorisez l’accès au dossier « ${root.name} » (cliquez dessus dans la liste).`);
+    const parts = (m[2] ?? '').split('/').filter(Boolean);
+    let h = root.handle;
+    for (let i = 0; i < parts.length; i++) {
+      try {
+        h = await h.getDirectoryHandle(parts[i]);
+      } catch {
+        if (i === parts.length - 1) h = await h.getFileHandle(parts[i]);
+        else throw err('not_found', 'Dossier introuvable');
+      }
+    }
+    return { handle: h, root, parts };
+  }
+
+  private async fsCollect(dir: any, prefix: string, out: { f: File; rel: string }[]) {
+    for await (const [name, h] of dir.entries()) {
+      if (name.startsWith('.')) continue;
+      if (h.kind === 'directory') await this.fsCollect(h, `${prefix}/${name}`, out);
+      else if (AUDIO_EXT.includes((name.split('.').pop() ?? '').toLowerCase())) out.push({ f: await h.getFile(), rel: `${prefix}/${name}` });
+    }
+  }
+
+  private async fsImport(vpath: string, analyze: boolean) {
+    const { handle, root, parts } = await this.fsResolve(vpath);
+    const out: { f: File; rel: string }[] = [];
+    const base = `${root.name}${parts.length ? '/' + parts.join('/') : ''}`;
+    if (handle.kind === 'directory') await this.fsCollect(handle, base, out);
+    else out.push({ f: await handle.getFile(), rel: base });
+    const rep = await this.importFiles(out.map((o) => o.f), root.name, out.map((o) => o.rel));
+    if (analyze) this.enqueueAnalysis(rep.added_ids);
+    return { rep, rels: out.map((o) => o.rel) };
+  }
+
   // ------------------------------------------------------------------ NexusBridge
   async request(cmd: string, a: Record<string, any> = {}): Promise<unknown> {
     if (!/^[a-z]+\.[a-z_]+$/.test(cmd)) throw err('bad_request', 'commande refusée');
@@ -629,7 +683,11 @@ export class WebBridge implements NexusBridge {
 
       case 'deck.load': {
         const deck = d();
-        const id = a.track_id;
+        let id = a.track_id;
+        if (typeof id !== 'number' && typeof a.path === 'string' && a.path.startsWith('fs:')) {
+          const { rels } = await this.fsImport(a.path, true);
+          id = [...this.tracks.values()].find((t) => t.path === rels[0])?.id;
+        }
         if (typeof id !== 'number') throw err('bad_request', 'track_id required (la version web ne lit pas de chemin disque)');
         const lid = this.nextLoad;
         void this.load(deck, id, typeof a.start_at === 'number' ? a.start_at : null, !!a.play);
@@ -745,6 +803,67 @@ export class WebBridge implements NexusBridge {
         }
         return { loops: t?.loops ?? [] };
       }
+      case 'deck.slip':
+        this.post(80, d(), a.on ? 1 : 0);
+        return ok;
+      case 'deck.brake':
+        this.post(81, d(), typeof a.seconds === 'number' ? a.seconds : 1);
+        return ok;
+      case 'deck.stem': {
+        const idx = ['vocal', 'inst', 'bass', 'drums'].indexOf(a.stem);
+        if (idx < 0) throw err('bad_request', 'stem must be vocal, inst, bass or drums');
+        this.post(82, d(), idx, a.muted ? 1 : 0);
+        return ok;
+      }
+      case 'engine.record': {
+        if (a.on) {
+          if (this.recorder) return { recording: true };
+          if (!this.recDest || typeof MediaRecorder === 'undefined') throw err('unsupported', 'Enregistrement non pris en charge par ce navigateur');
+          const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((m) => MediaRecorder.isTypeSupported?.(m)) ?? '';
+          const rec = new MediaRecorder(this.recDest.stream, { mimeType: mime || undefined, audioBitsPerSecond: 256000 });
+          this.recChunks = [];
+          rec.ondataavailable = (e) => e.data.size && this.recChunks.push(e.data);
+          rec.start(1000);
+          this.recorder = rec;
+          this.recStart = Date.now();
+          this.emit('record.state', { recording: true });
+          return { recording: true };
+        }
+        const rec = this.recorder;
+        if (!rec) return { recording: false };
+        this.recorder = null;
+        await new Promise<void>((res) => {
+          rec.onstop = () => res();
+          rec.stop();
+        });
+        const type = rec.mimeType || 'audio/webm';
+        const blob = new Blob(this.recChunks, { type });
+        const name = `NEXUS-DJ-mix-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.${type.includes('mp4') ? 'm4a' : 'webm'}`;
+        const u = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = u;
+        link.download = name;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(u), 10000);
+        const seconds = (Date.now() - this.recStart) / 1000;
+        this.emit('record.state', { recording: false, path: name, seconds });
+        return { recording: false, path: name, seconds };
+      }
+      case 'library.fs_roots':
+        return { supported: typeof (window as any).showDirectoryPicker === 'function', roots: this.fsRoots.map((r) => ({ id: r.id, name: r.name, path: `fs:${r.id}` })) };
+      case 'library.fs_add_root': {
+        const pick = (window as any).showDirectoryPicker;
+        if (typeof pick !== 'function') throw err('unsupported', 'Votre navigateur ne permet pas de parcourir les dossiers : utilisez Microsoft Edge ou Google Chrome (ou le bouton « Importer un dossier »).');
+        const handle = await pick({ id: 'nexus-music', mode: 'read', startIn: 'music' });
+        const id = Math.max(0, ...this.fsRoots.map((r) => r.id)) + 1;
+        this.fsRoots.push({ id, name: handle.name, handle });
+        await idb.put('kv', this.fsRoots, 'fs_roots');
+        return { id, name: handle.name, path: `fs:${id}` };
+      }
+      case 'library.fs_remove_root':
+        this.fsRoots = this.fsRoots.filter((r) => r.id !== a.id);
+        await idb.put('kv', this.fsRoots, 'fs_roots');
+        return ok;
       case 'deck.beat_jump':
         this.post(27, d(), num(a, 'beats', -512, 512));
         return ok;
@@ -858,6 +977,16 @@ export class WebBridge implements NexusBridge {
       case 'library.import':
       case 'library.add_folder': {
         const toks: string[] = cmd === 'library.import' ? (a.paths ?? []) : [a.path];
+        if (toks.length && toks.every((t) => typeof t === 'string' && t.startsWith('fs:'))) {
+          const total = { scanned: 0, added: 0, updated: 0, unchanged: 0, relinked: 0, failed: 0, cancelled: false, added_ids: [] as number[], copied: 0 };
+          for (const t of toks) {
+            const { rep } = await this.fsImport(t, a.analyze !== false);
+            for (const k of ['scanned', 'added', 'unchanged', 'failed'] as const) total[k] += rep[k];
+            total.added_ids.push(...rep.added_ids);
+          }
+          total.copied = total.added;
+          return total;
+        }
         const files: File[] = [];
         let folder = '';
         for (const tk of toks) {
@@ -975,8 +1104,25 @@ export class WebBridge implements NexusBridge {
         this.history = [];
         this.saveKv('history');
         return ok;
-      case 'library.browse':
-        throw err('unsupported', 'L’explorateur de disques n’est pas disponible dans la version web (le navigateur n’a pas accès aux disques). Utilisez « Importer ».');
+      case 'library.browse': {
+        if (typeof a.path === 'string' && a.path.startsWith('fs:')) {
+          const { handle, root, parts } = await this.fsResolve(a.path);
+          const dirs: { name: string; path: string }[] = [];
+          const files: { name: string; path: string; size: number }[] = [];
+          for await (const [name, h] of handle.entries()) {
+            if (name.startsWith('.')) continue;
+            const p = `${a.path.replace(/\/$/, '')}/${name}`;
+            if (h.kind === 'directory') dirs.push({ name, path: p });
+            else if (AUDIO_EXT.includes((name.split('.').pop() ?? '').toLowerCase())) files.push({ name, path: p, size: (await h.getFile()).size });
+          }
+          const by = (x: { name: string }, y: { name: string }) => x.name.localeCompare(y.name, 'fr', { numeric: true });
+          dirs.sort(by);
+          files.sort(by);
+          const parent = parts.length ? `fs:${root.id}${parts.length > 1 ? '/' + parts.slice(0, -1).join('/') : ''}` : null;
+          return { path: a.path, display: `${root.name}${parts.length ? '/' + parts.join('/') : ''}`, parent, dirs, files };
+        }
+        throw err('unsupported', 'Ajoutez d’abord un dossier de l’ordinateur (bouton « + » de la section Ordinateur).');
+      }
       case 'library.backup': {
         const data = {
           format: 'nexus-dj-web-backup',

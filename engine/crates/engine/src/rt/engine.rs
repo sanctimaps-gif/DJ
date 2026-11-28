@@ -52,6 +52,8 @@ pub struct AudioEngine {
     status_every: usize,
     pub dsp_load: f32,
     dsp_load_max: f32,
+    recorder: Option<rtrb::Producer<f32>>,
+    rec_dropped: u64,
 }
 
 impl AudioEngine {
@@ -79,6 +81,8 @@ impl AudioEngine {
             status_every: (sample_rate / 100) as usize,
             dsp_load: 0.0,
             dsp_load_max: 0.0,
+            recorder: None,
+            rec_dropped: 0,
         };
         // Default crossfader assignment: deck A left, deck B right.
         let mut e = e;
@@ -150,6 +154,13 @@ impl AudioEngine {
             LoopOff { deck } if ok(deck) => self.decks[deck].loop_off(),
             BeatJump { deck, beats } if ok(deck) => self.decks[deck].beat_jump(beats),
             SetBeatGrid { deck, bpm, first_beat } if ok(deck) => self.decks[deck].set_beat_grid(bpm, first_beat),
+            SetSlip { deck, on } if ok(deck) => self.decks[deck].set_slip(on),
+            Brake { deck, seconds } if ok(deck) => self.decks[deck].brake(seconds),
+            SetStemMute { ch, stem, muted } if ok(ch) && stem < 4 => self.mixer.ch[ch].set_stem_mute(stem, muted),
+            SetRecorder { tap } => {
+                self.recorder = tap;
+                self.rec_dropped = 0;
+            }
 
             SetGain { ch, gain } if ok(ch) => self.mixer.ch[ch].gain.set(gain.clamp(0.0, 4.0)),
             SetEq { ch, band, gain } if ok(ch) => self.mixer.ch[ch].set_eq(band, gain),
@@ -206,6 +217,16 @@ impl AudioEngine {
         let (dr0, dr1) = self.deck_r.split_at_mut(1);
         let mut decks = [(&mut dl0[0][..n], &mut dr0[0][..n]), (&mut dl1[0][..n], &mut dr1[0][..n])];
         self.mixer.process(&mut decks, bpms, &mut self.master_l[..n], &mut self.master_r[..n], &mut self.cue_l[..n], &mut self.cue_r[..n]);
+        if let Some(rec) = self.recorder.as_mut() {
+            if rec.slots() >= 2 * n {
+                for i in 0..n {
+                    let _ = rec.push(self.master_l[i]);
+                    let _ = rec.push(self.master_r[i]);
+                }
+            } else {
+                self.rec_dropped += n as u64;
+            }
+        }
         for d in self.decks.iter_mut() {
             let etx = &mut self.events_tx;
             d.drain_events(|e| {

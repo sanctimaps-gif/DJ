@@ -12,6 +12,7 @@ import { Overview } from './Waveforms';
 import { VerticalFader } from './controls';
 import { FxUnit } from './Fx';
 import { useDense } from '../lib/useViewport';
+import { AltPads, DeckToolbar, StemButtons, usePadMode } from './DeckTools';
 
 const deckName = (d: number) => (d === 0 ? 'A' : 'B');
 const useDeckColor = (d: number) => useUi((s) => (d === 0 ? s.prefs.deckColorA : s.prefs.deckColorB));
@@ -113,7 +114,12 @@ export const DeckHeader = memo(function DeckHeader({ deck }: { deck: number }) {
         </div>
         <TimeDisplay deck={deck} />
       </div>
-      <Overview deck={deck} height={dense ? 18 : 34} />
+      <div className="flex items-center gap-1.5">
+        <div className="min-w-0 flex-1">
+          <Overview deck={deck} height={dense ? 18 : 34} />
+        </div>
+        <StemButtons deck={deck} />
+      </div>
     </div>
   );
 });
@@ -218,6 +224,12 @@ function PitchSection({ deck, color, dense }: { deck: number; color: string; den
 }
 
 function HotCues({ deck, dense }: { deck: number; dense?: boolean }) {
+  const [mode] = usePadMode(deck);
+  if (mode !== 'hotcue') return <AltPads deck={deck} mode={mode} dense={dense} />;
+  return <HotCuePads deck={deck} dense={dense} />;
+}
+
+function HotCuePads({ deck, dense }: { deck: number; dense?: boolean }) {
   const cues = useEngine((s) => s.status?.decks[deck]?.hot_cues ?? NO_CUES);
   const meta = useEngine((s) => s.decks[deck].hotCues);
   const shift = useUi((s) => s.shift);
@@ -246,7 +258,7 @@ function HotCues({ deck, dense }: { deck: number; dense?: boolean }) {
             }}
             data-testid={`hotcue-${deck}-${i}`}
           >
-            <span className="truncate px-0.5">{set && m?.name ? m.name : i + 1}</span>
+            <span className="truncate px-0.5">{set && m?.name ? m.name : 'ABCDEFGH'[i]}</span>
           </button>
         );
       })}
@@ -410,6 +422,7 @@ export const DeckControls = memo(function DeckControls({ deck }: { deck: number 
             </div>
           </div>
         </div>
+        <DeckToolbar deck={deck} dense />
         <HotCues deck={deck} dense />
         <Loops deck={deck} color={color} dense />
       </div>
@@ -435,6 +448,7 @@ export const DeckControls = memo(function DeckControls({ deck }: { deck: number 
           <FxUnit unit={deck} />
         </div>
       </div>
+      <DeckToolbar deck={deck} />
       <HotCues deck={deck} />
       <Loops deck={deck} color={color} />
     </div>

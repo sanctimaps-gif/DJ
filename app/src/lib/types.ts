@@ -35,6 +35,10 @@ export interface DeckStatus {
   vinyl_mode: boolean;
   scratching: boolean;
   end_reached: boolean;
+  slip: boolean;
+  slip_active: boolean;
+  slip_position: number;
+  braking: boolean;
   beat_phase: number;
   meter: Meter;
 }

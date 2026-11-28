@@ -222,6 +222,9 @@ pub extern "C" fn nx_cmd(op: u32, d: u32, a: f64, b: f64, c: f64) {
         60 => Command::SetFxKind { unit: deck, slot: a as usize, kind: fx_kind(b as u32) },
         61 => Command::SetFxEnabled { unit: deck, slot: a as usize, on: b > 0.5 },
         70 => Command::SetTestTone { freq: f, level: b as f32 },
+        80 => Command::SetSlip { deck, on },
+        81 => Command::Brake { deck, seconds: a },
+        82 => Command::SetStemMute { ch: deck, stem: (a as usize).min(3), muted: b > 0.5 },
         _ => return,
     };
     send(cmd);

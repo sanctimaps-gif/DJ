@@ -82,6 +82,8 @@ pub enum Command {
     LoopOff { deck: usize },
     BeatJump { deck: usize, beats: f64 },
     SetBeatGrid { deck: usize, bpm: f64, first_beat: f64 },
+    SetSlip { deck: usize, on: bool },
+    Brake { deck: usize, seconds: f64 },
 
     // Mixer
     SetGain { ch: usize, gain: f32 },
@@ -98,6 +100,10 @@ pub enum Command {
     SetHeadphone { value: f32 },
     SetSplitCue { on: bool },
     SetLimiter { on: bool },
+    /// Stem isolation (approximate, DSP-based): 0 vocal, 1 instrumental, 2 bass, 3 drums.
+    SetStemMute { ch: usize, stem: usize, muted: bool },
+    /// Installs (Some) or removes (None) the master recording tap.
+    SetRecorder { tap: Option<rtrb::Producer<f32>> },
 
     // Effects (unit = deck index, slot 0..FX_SLOTS)
     SetFxKind { unit: usize, slot: usize, kind: EffectKind },

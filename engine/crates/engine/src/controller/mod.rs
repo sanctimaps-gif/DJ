@@ -94,6 +94,57 @@ pub struct Controller {
     shutdown: bool,
     analysis_opts: AnalysisOptions,
     fx_state: [[FxState; rt::FX_SLOTS]; NUM_DECKS],
+    recording: Option<Recording>,
+}
+
+struct Recording {
+    stop: Arc<AtomicBool>,
+    thread: std::thread::JoinHandle<anyhow::Result<u64>>,
+    path: PathBuf,
+    started: Instant,
+}
+
+/// Writes interleaved stereo f32 frames to a 32-bit float WAV file.
+fn wav_writer(path: PathBuf, sr: u32, mut rx: rtrb::Consumer<f32>, stop: Arc<AtomicBool>) -> anyhow::Result<u64> {
+    use std::io::{Seek, SeekFrom, Write};
+    let mut f = std::io::BufWriter::new(std::fs::File::create(&path)?);
+    let header = |data: u32| -> Vec<u8> {
+        let mut h = Vec::with_capacity(44);
+        h.extend_from_slice(b"RIFF");
+        h.extend_from_slice(&(36 + data).to_le_bytes());
+        h.extend_from_slice(b"WAVEfmt ");
+        h.extend_from_slice(&16u32.to_le_bytes());
+        h.extend_from_slice(&3u16.to_le_bytes()); // IEEE float
+        h.extend_from_slice(&2u16.to_le_bytes());
+        h.extend_from_slice(&sr.to_le_bytes());
+        h.extend_from_slice(&(sr * 8).to_le_bytes());
+        h.extend_from_slice(&8u16.to_le_bytes());
+        h.extend_from_slice(&32u16.to_le_bytes());
+        h.extend_from_slice(b"data");
+        h.extend_from_slice(&data.to_le_bytes());
+        h
+    };
+    f.write_all(&header(0))?;
+    let mut bytes: u64 = 0;
+    loop {
+        let mut wrote = false;
+        while let Ok(v) = rx.pop() {
+            f.write_all(&v.to_le_bytes())?;
+            bytes += 4;
+            wrote = true;
+        }
+        if !wrote {
+            if stop.load(Ordering::Relaxed) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(15));
+        }
+    }
+    f.flush()?;
+    let mut file = f.into_inner().map_err(|e| anyhow::anyhow!("{e}"))?;
+    file.seek(SeekFrom::Start(0))?;
+    file.write_all(&header(bytes.min(u32::MAX as u64 - 64) as u32))?;
+    Ok(bytes / 8)
 }
 
 #[derive(Clone, Copy)]
@@ -218,6 +269,7 @@ impl Controller {
             shutdown: false,
             analysis_opts,
             fx_state: Default::default(),
+            recording: None,
         };
         c.open_audio(audio_cfg);
         if opts.midi {
@@ -563,6 +615,35 @@ impl Controller {
                 let (pos, playing) = snapshot.map(|s| (s.decks[d].position, s.decks[d].playing)).unwrap_or((0.0, false));
                 self.start_load(d, Some(tid), None, Some(pos), playing);
             }
+        }
+    }
+
+    // ------------------------------------------------------------------ recording
+    pub(crate) fn set_recording(&mut self, on: bool) -> crate::protocol::PResult<Value> {
+        if on {
+            if let Some(r) = &self.recording {
+                return Ok(json!({"recording": true, "path": r.path}));
+            }
+            let dir = self.opts.data_dir.join("recordings");
+            std::fs::create_dir_all(&dir).map_err(|e| crate::protocol::ProtoError::new("io", e.to_string()))?;
+            let path = dir.join(format!("NEXUS-DJ-mix-{}.wav", nexus_library::now()));
+            let (tx, rx) = rtrb::RingBuffer::<f32>::new((self.engine_sr as usize) * 2 * 4);
+            let stop = Arc::new(AtomicBool::new(false));
+            let (p2, s2, sr) = (path.clone(), stop.clone(), self.engine_sr);
+            let thread = std::thread::Builder::new().name("nexus-recorder".into()).spawn(move || wav_writer(p2, sr, rx, s2)).map_err(|e| crate::protocol::ProtoError::new("io", e.to_string()))?;
+            self.send(Command::SetRecorder { tap: Some(tx) });
+            self.recording = Some(Recording { stop, thread, path: path.clone(), started: Instant::now() });
+            self.out.event("record.state", json!({"recording": true, "path": path}));
+            Ok(json!({"recording": true, "path": path}))
+        } else {
+            let Some(r) = self.recording.take() else { return Ok(json!({"recording": false})) };
+            self.send(Command::SetRecorder { tap: None });
+            std::thread::sleep(Duration::from_millis(30));
+            r.stop.store(true, Ordering::SeqCst);
+            let frames = r.thread.join().map_err(|_| crate::protocol::ProtoError::new("internal", "recorder panicked"))?.map_err(crate::protocol::ProtoError::from)?;
+            let secs = frames as f64 / self.engine_sr as f64;
+            self.out.event("record.state", json!({"recording": false, "path": r.path, "seconds": secs}));
+            Ok(json!({"recording": false, "path": r.path, "seconds": secs, "wall_seconds": r.started.elapsed().as_secs_f64()}))
         }
     }
 

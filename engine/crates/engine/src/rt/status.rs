@@ -47,6 +47,11 @@ pub struct DeckStatus {
     pub vinyl_mode: bool,
     pub scratching: bool,
     pub end_reached: bool,
+    pub slip: bool,
+    pub slip_active: bool,
+    /// Shadow playhead (s) while SLIP is engaged.
+    pub slip_position: f64,
+    pub braking: bool,
     pub beat_phase: f64,
     pub meter: Meter,
 }

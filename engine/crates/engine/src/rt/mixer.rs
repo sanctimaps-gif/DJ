@@ -18,6 +18,86 @@ pub struct Channel {
     pub assign: XfAssign,
     pub meter: Meter,
     xf_gain: Smoothed,
+    stems: StemIsolator,
+}
+
+/// Approximate stem isolation with classic DSP (no AI model):
+/// * vocal  ≈ centre (mid) channel, 250 Hz – 4.5 kHz band
+/// * inst   = signal − vocal estimate
+/// * bass   ≈ < 150 Hz (Linkwitz-Riley 24 dB/oct)
+/// * drums  ≈ transients (fast vs slow envelope)
+/// It is *not* an AI stem separation like Rekordbox / Serato stems.
+pub struct StemIsolator {
+    gains: [Smoothed; 4],
+    muted: [bool; 4],
+    v_hp: [nexus_dsp::Biquad; 2],
+    v_lp: [nexus_dsp::Biquad; 2],
+    b_l: [nexus_dsp::Biquad; 2],
+    b_r: [nexus_dsp::Biquad; 2],
+    env_fast: f32,
+    env_slow: f32,
+    a_fast: f32,
+    r_fast: f32,
+    r_slow: f32,
+}
+
+impl StemIsolator {
+    fn new(sr: f32) -> Self {
+        use nexus_dsp::biquad::Coeffs;
+        let s = sr as f64;
+        let q = std::f64::consts::FRAC_1_SQRT_2;
+        let bq = |c| nexus_dsp::Biquad::new(c);
+        Self {
+            gains: std::array::from_fn(|_| Smoothed::new(1.0, 15.0, sr)),
+            muted: [false; 4],
+            v_hp: [bq(Coeffs::highpass(250.0, q, s)), bq(Coeffs::highpass(250.0, q, s))],
+            v_lp: [bq(Coeffs::lowpass(4_500.0, q, s)), bq(Coeffs::lowpass(4_500.0, q, s))],
+            b_l: [bq(Coeffs::highpass(150.0, q, s)), bq(Coeffs::highpass(150.0, q, s))],
+            b_r: [bq(Coeffs::highpass(150.0, q, s)), bq(Coeffs::highpass(150.0, q, s))],
+            env_fast: 0.0,
+            env_slow: 0.0,
+            a_fast: 1.0 - (-1.0 / (0.0005 * sr)).exp(),
+            r_fast: 1.0 - (-1.0 / (0.015 * sr)).exp(),
+            r_slow: 1.0 - (-1.0 / (0.180 * sr)).exp(),
+        }
+    }
+
+    fn idle(&self) -> bool {
+        !self.muted.iter().any(|m| *m) && self.gains.iter().all(|g| g.is_settled())
+    }
+
+    fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
+        if self.idle() {
+            return;
+        }
+        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+            let gv = self.gains[0].next();
+            let gi = self.gains[1].next();
+            let gb = self.gains[2].next();
+            let gd = self.gains[3].next();
+            let m = 0.5 * (*l + *r);
+            let v0 = self.v_hp[0].process(m);
+            let v1 = self.v_hp[1].process(v0);
+            let v2 = self.v_lp[0].process(v1);
+            let v = self.v_lp[1].process(v2);
+            // Bass: crossfade between the full signal and its high-passed version.
+            let hl0 = self.b_l[0].process(*l);
+            let hl = self.b_l[1].process(hl0);
+            let hr0 = self.b_r[0].process(*r);
+            let hr = self.b_r[1].process(hr0);
+            let xl = gb * *l + (1.0 - gb) * hl;
+            let xr = gb * *r + (1.0 - gb) * hr;
+            let ol = gv * v + gi * (xl - v);
+            let or = gv * v + gi * (xr - v);
+            let a = m.abs();
+            self.env_fast += (a - self.env_fast) * if a > self.env_fast { self.a_fast } else { self.r_fast };
+            self.env_slow += (a - self.env_slow) * self.r_slow;
+            let t = ((self.env_fast - self.env_slow) / (self.env_fast + 1e-6)).clamp(0.0, 1.0);
+            let dg = 1.0 - (1.0 - gd) * (t * 1.6).min(1.0);
+            *l = nexus_dsp::sanitize(ol * dg);
+            *r = nexus_dsp::sanitize(or * dg);
+        }
+    }
 }
 
 impl Channel {
@@ -34,7 +114,17 @@ impl Channel {
             assign: XfAssign::Thru,
             meter: Meter::new(sr),
             xf_gain: Smoothed::new(1.0, 5.0, sr),
+            stems: StemIsolator::new(sr),
         }
+    }
+
+    pub fn set_stem_mute(&mut self, stem: usize, muted: bool) {
+        self.stems.muted[stem] = muted;
+        self.stems.gains[stem].set(if muted { 0.0 } else { 1.0 });
+    }
+
+    pub fn stem_mutes(&self) -> [bool; 4] {
+        self.stems.muted
     }
 
     pub fn set_eq(&mut self, band: EqBand, g: f32) {
@@ -170,6 +260,7 @@ impl Mixer {
                 *a *= g;
                 *b *= g;
             }
+            ch.stems.process(l, r);
             ch.eq.process(l, r);
             ch.filter.process(l, r);
             for fx in ch.fx.iter_mut() {

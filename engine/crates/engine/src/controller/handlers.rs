@@ -325,6 +325,37 @@ impl Controller {
                     Ok(json!({"loops": l.loops(tid)?}))
                 })
             }
+            "deck.slip" => {
+                let deck = t!(a.deck());
+                let on = t!(a.boolean("on"));
+                self.send(Command::SetSlip { deck, on });
+                self.remember(format!("slip{deck}"), &r);
+                ok()
+            }
+            "deck.brake" => {
+                let deck = t!(a.deck());
+                let seconds = t!(a.opt_num("seconds")).unwrap_or(1.0).clamp(0.05, 10.0);
+                self.send(Command::Brake { deck, seconds });
+                ok()
+            }
+            "deck.stem" => {
+                let deck = t!(a.deck());
+                let stem = match t!(a.string("stem", 8)).as_str() {
+                    "vocal" => 0,
+                    "inst" => 1,
+                    "bass" => 2,
+                    "drums" => 3,
+                    _ => return Some(Err(ProtoError::bad("stem must be vocal, inst, bass or drums"))),
+                };
+                let muted = t!(a.boolean("muted"));
+                self.send(Command::SetStemMute { ch: deck, stem, muted });
+                self.remember(format!("stem{deck}.{stem}"), &r);
+                ok()
+            }
+            "engine.record" => {
+                let on = t!(a.boolean("on"));
+                Some(self.set_recording(on))
+            }
             "deck.beat_jump" => {
                 let deck = t!(a.deck());
                 let beats = t!(a.num_in("beats", -512.0, 512.0));

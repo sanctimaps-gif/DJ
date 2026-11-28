@@ -71,6 +71,15 @@ pub struct Deck {
     quantize: bool,
     sync_lock: bool,
     end_reached: bool,
+    /// SLIP mode: a shadow playhead keeps running during scratch / loops /
+    /// held hot cues; playback resumes from it when the action ends.
+    slip: bool,
+    slip_active: bool,
+    slip_pos: f64,
+    slip_hot: Option<usize>,
+    /// Vinyl brake: frames left / total of the slow-down to a stop.
+    brake_left: u32,
+    brake_total: u32,
     wsola: Wsola,
     path: Path,
     // key-shift resampler history (stretch path)
@@ -126,6 +135,12 @@ impl Deck {
             quantize: true,
             sync_lock: false,
             end_reached: false,
+            slip: false,
+            slip_active: false,
+            slip_pos: 0.0,
+            slip_hot: None,
+            brake_left: 0,
+            brake_total: 0,
             wsola: Wsola::new(sample_rate as f32),
             path: Path::Silent,
             hist_l: [0.0; 4],
@@ -378,6 +393,36 @@ impl Deck {
         self.jog_mode = m;
     }
 
+    pub fn set_slip(&mut self, on: bool) {
+        if !on && self.slip_active {
+            self.slip_active = false;
+        }
+        self.slip = on;
+    }
+
+    fn slip_begin(&mut self) {
+        if self.slip && self.playing && !self.slip_active {
+            self.slip_active = true;
+            self.slip_pos = self.pos;
+        }
+    }
+
+    fn slip_end(&mut self) {
+        if self.slip_active {
+            self.slip_active = false;
+            let p = self.slip_pos;
+            self.jump(p);
+        }
+    }
+
+    /// Vinyl brake: slows down to a stop over `seconds`.
+    pub fn brake(&mut self, seconds: f64) {
+        if self.playing && self.track.is_some() {
+            self.brake_total = (seconds.clamp(0.05, 10.0) * self.sr) as u32;
+            self.brake_left = self.brake_total;
+        }
+    }
+
     pub fn jog_touch(&mut self, touched: bool) {
         if self.track.is_none() {
             return;
@@ -386,6 +431,7 @@ impl Deck {
         if self.jog_mode == JogMode::Vinyl {
             if touched {
                 if !self.scratching {
+                    self.slip_begin();
                     self.resume_after_scratch = self.playing;
                     self.scratching = true;
                     self.scratch_target = self.pos;
@@ -397,6 +443,11 @@ impl Deck {
                 self.speed = self.scratch_speed;
                 self.release_ramp = (0.08 * self.sr) as u32;
                 self.wsola.reset(self.pos);
+                if self.slip_active && self.playing {
+                    self.slip_end();
+                } else {
+                    self.slip_active = false;
+                }
             }
         }
     }
@@ -529,6 +580,9 @@ impl Deck {
                     if !self.playing {
                         self.hot_preview = Some(slot);
                         self.playing = true;
+                    } else if self.slip {
+                        self.slip_begin();
+                        self.slip_hot = Some(slot);
                     }
                     self.jump(p);
                 } else {
@@ -538,6 +592,10 @@ impl Deck {
                 }
             }
             HotCueAction::Release => {
+                if self.slip_hot == Some(slot) {
+                    self.slip_hot = None;
+                    self.slip_end();
+                }
                 if self.hot_preview == Some(slot) {
                     self.hot_preview = None;
                     self.playing = false;
@@ -577,6 +635,7 @@ impl Deck {
         if end > start + 64.0 {
             self.loop_start = start;
             self.loop_end = end;
+            self.slip_begin();
             self.loop_active = true;
             self.loop_in_pending = f64::NAN;
             self.emit_loop();
@@ -586,6 +645,7 @@ impl Deck {
     pub fn loop_toggle(&mut self) {
         if self.loop_active {
             self.loop_active = false;
+            self.slip_end();
         } else if self.loop_end > self.loop_start {
             self.loop_active = true;
             if self.pos > self.loop_end || self.pos < self.loop_start {
@@ -596,6 +656,7 @@ impl Deck {
 
     pub fn loop_off(&mut self) {
         self.loop_active = false;
+        self.slip_end();
     }
 
     pub fn auto_loop(&mut self, beats: f64) {
@@ -606,6 +667,7 @@ impl Deck {
         // Pressing the same loop length again exits the loop.
         if self.loop_active && ((self.loop_end - self.loop_start) - len).abs() < 2.0 {
             self.loop_active = false;
+            self.slip_end();
             return;
         }
         let start = if self.quantize && self.bpm > 0.0 {
@@ -619,6 +681,7 @@ impl Deck {
         };
         self.loop_start = start;
         self.loop_end = (start + len).min(self.frames());
+        self.slip_begin();
         self.loop_active = true;
         self.emit_loop();
     }
@@ -714,7 +777,17 @@ impl Deck {
             } else if self.play_gain > 0.0 {
                 // Start / stop are instant (declicked by `play_gain`); only a
                 // scratch release glides back to the playing speed.
-                let target = if self.playing { self.target_speed() } else { self.speed };
+                let mut target = if self.playing { self.target_speed() } else { self.speed };
+                if self.brake_left > 0 && self.playing {
+                    let f = self.brake_left as f64 / self.brake_total.max(1) as f64;
+                    target *= f * f;
+                    self.brake_left -= 1;
+                    if self.brake_left == 0 {
+                        self.playing = false;
+                        self.speed = 0.0;
+                        target = 0.0;
+                    }
+                }
                 if self.release_ramp > 0 {
                     self.release_ramp -= 1;
                     self.speed += (target - self.speed) * release_coef;
@@ -722,7 +795,7 @@ impl Deck {
                     self.speed = target;
                 }
                 spd = self.speed;
-                path = if want_stretch && self.playing && (self.speed - target).abs() < 1e-3 { Path::Stretch } else { Path::Varispeed };
+                path = if want_stretch && self.playing && self.brake_left == 0 && (self.speed - target).abs() < 1e-3 { Path::Stretch } else { Path::Varispeed };
             } else {
                 spd = 0.0;
                 path = Path::Silent;
@@ -737,6 +810,13 @@ impl Deck {
                     self.fade_in = JUMP_FADE;
                 }
                 self.path = path;
+            }
+
+            // --- SLIP shadow playhead keeps advancing in time
+            if self.slip_active {
+                if self.playing || (self.scratching && self.resume_after_scratch) {
+                    self.slip_pos = (self.slip_pos + self.target_speed()).min(frames);
+                }
             }
 
             // --- nudge (jog bend / sync phase correction)
@@ -892,6 +972,10 @@ impl Deck {
             vinyl_mode: self.jog_mode == JogMode::Vinyl,
             scratching: self.scratching,
             end_reached: self.end_reached,
+            slip: self.slip,
+            slip_active: self.slip_active,
+            slip_position: if self.slip_active { self.slip_pos / sr } else { self.pos / sr },
+            braking: self.brake_left > 0,
             beat_phase: if self.bpm > 0.0 { self.beat_at(self.pos) } else { 0.0 },
             meter: Default::default(),
         }

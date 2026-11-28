@@ -2,7 +2,7 @@
 // missing, playlists, folders/explorer, USB volumes), search, filters,
 // harmonic suggestions, virtualized multi-sort track table, context menu.
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { bridge, call, fire, isWeb } from '../lib/engine';
+import { artUrl, bridge, call, fire, isWeb } from '../lib/engine';
 import { fmtBpm, fmtBytes, fmtTime } from '../lib/format';
 import { camelotColor, compatibility, compatibleKeys } from '../lib/harmonic';
 import { useT } from '../lib/i18n';
@@ -51,6 +51,51 @@ function SideItem({ active, onClick, children, right, onContext, testId, onDrop 
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {right}
     </div>
+  );
+}
+
+/** Web edition: folders of the computer (File System Access API — Edge / Chrome). */
+function ComputerFolders() {
+  const [roots, setRoots] = useState<{ id: number; name: string; path: string }[]>([]);
+  const [supported, setSupported] = useState(true);
+  const { browse, view, explorer } = useLibrary();
+  const toast = useUi((s) => s.toast);
+  const load = () => call<any>('library.fs_roots').then((r) => { setRoots(r.roots); setSupported(r.supported); }).catch(() => {});
+  useEffect(() => {
+    void load();
+  }, []);
+  const add = async () => {
+    try {
+      const r = await call<any>('library.fs_add_root');
+      await load();
+      void browse(r.path);
+    } catch (e: any) {
+      if (e?.name !== 'AbortError' && !String(e?.message).includes('abort')) toast('warning', e?.message ?? String(e), 8000);
+    }
+  };
+  return (
+    <>
+      <div className="mt-2 flex items-center justify-between px-2">
+        <span className="label">Ordinateur</span>
+        <button className="btn btn-ghost !h-5 !px-1" onClick={add} title="Ajouter un dossier de l’ordinateur (Musique, Bureau, clé USB…)" data-testid="fs-add">＋</button>
+      </div>
+      {roots.map((r) => (
+        <SideItem
+          key={r.id}
+          active={view === 'explorer' && (explorer.path === r.path || explorer.path.startsWith(r.path + '/'))}
+          onClick={() => browse(r.path)}
+          testId={`fs-root-${r.name}`}
+          right={<button className="hidden text-ink-300 hover:text-danger group-hover:block" title="Retirer de la liste (les fichiers ne sont pas touchés)" onClick={async (e) => { e.stopPropagation(); await call('library.fs_remove_root', { id: r.id }); void load(); }}>✕</button>}
+        >
+          🖥 {r.name}
+        </SideItem>
+      ))}
+      {roots.length === 0 && (
+        <button className="mx-2 rounded-md border border-dashed border-ink-500 px-2 py-1 text-left text-[11px] text-ink-300 hover:border-turq hover:text-white" onClick={add} data-testid="fs-add-big">
+          {supported ? '＋ Parcourir les dossiers de l’ordinateur (Musique, clé USB…)' : 'Parcourir les dossiers : disponible dans Edge / Chrome. Sinon : « Importer un dossier ».'}
+        </button>
+      )}
+    </>
   );
 }
 
@@ -153,6 +198,7 @@ const Sidebar = memo(function Sidebar() {
           🗀 {f.split(/[\\/]/).filter(Boolean).pop() ?? f}
         </SideItem>
       ))}
+      {isWeb && <ComputerFolders />}
       {!isWeb && <SideItem active={view === 'explorer'} onClick={async () => browse(explorer.path || (await bridge.paths())?.music || '/')} testId="src-explorer">⌕ {t('explorer')}</SideItem>}
 
       {isWeb && <span className="label mt-2 px-2 normal-case !tracking-normal text-ink-400">Les morceaux importés sont copiés dans l’application (stockage du navigateur, rien n’est envoyé en ligne) : ils restent disponibles quand vous retirez la clé USB.</span>}
@@ -435,6 +481,7 @@ const TrackTable = memo(function TrackTable() {
     () => [
       { id: 'num', label: '#', width: 40, sort: source.type === 'playlist' ? 'position' : undefined, render: (_r, i) => <span className="text-ink-400">{i + 1}</span> },
       { id: 'fav', label: '★', width: 26, render: (r) => <span className={r.favorite ? 'text-warn' : 'text-ink-600'}>★</span> },
+      { id: 'art', label: '', width: 30, render: (r) => (artUrl(r.artwork) ? <img src={artUrl(r.artwork)!} alt="" className="h-[20px] w-[20px] rounded-sm object-cover" loading="lazy" /> : <span className="inline-block h-[20px] w-[20px] rounded-sm bg-ink-700" />) },
       { id: 'title', label: t('title'), width: 260, sort: 'title', render: (r) => <span className={`font-medium ${r.available ? 'text-ink-100' : 'text-ink-400 line-through'}`}>{r.title || '(sans titre)'}</span> },
       { id: 'artist', label: t('artist'), width: 180, sort: 'artist', render: (r) => r.artist },
       { id: 'album', label: t('album'), width: 150, sort: 'album', render: (r) => r.album },
@@ -458,6 +505,30 @@ const TrackTable = memo(function TrackTable() {
         },
       },
       { id: 'genre', label: t('genre'), width: 100, sort: 'genre', render: (r) => r.genre },
+      {
+        id: 'rating',
+        label: 'Note',
+        width: 78,
+        sort: 'rating',
+        render: (r) => (
+          <span className="flex">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button
+                key={n}
+                className={`text-[12px] leading-none ${n <= r.rating ? 'text-warn' : 'text-ink-600 hover:text-ink-300'}`}
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  await call('library.rating', { id: r.id, rating: r.rating === n ? 0 : n });
+                  void useLibrary.getState().refresh();
+                }}
+                data-testid={`rate-${r.id}-${n}`}
+              >
+                ★
+              </button>
+            ))}
+          </span>
+        ),
+      },
       { id: 'year', label: t('year'), width: 52, sort: 'year', render: (r) => r.year ?? '' },
       ...(source.type === 'history' ? [{ id: 'played', label: 'Lu le', width: 120, sort: 'played_at', render: (r: TrackRow) => (r.played_at ? new Date(r.played_at * 1000).toLocaleString('fr-FR') : '') }] : []),
       { id: 'path', label: t('path'), width: 360, sort: 'path', render: (r) => <span className="text-ink-400">{r.path}</span> },
@@ -556,16 +627,48 @@ const TrackTable = memo(function TrackTable() {
   );
 });
 
+/** Desktop: one-click places (Music, Desktop, Downloads, drives / USB keys). */
+function QuickPlaces() {
+  const [home, setHome] = useState<{ music: string; home: string } | null>(null);
+  const volumes = useLibrary((s) => s.volumes);
+  const browse = useLibrary((s) => s.browse);
+  useEffect(() => {
+    void bridge.paths().then(setHome);
+  }, []);
+  const sep = home?.home.includes('\\') ? '\\' : '/';
+  const places: [string, string][] = home
+    ? [
+        ['🎵 Musique', home.music],
+        ['🖥 Bureau', `${home.home}${sep}Desktop`],
+        ['⬇ Téléchargements', `${home.home}${sep}Downloads`],
+        ['🏠 Dossier personnel', home.home],
+      ]
+    : [];
+  for (const v of volumes) places.push([`${v.removable ? '⏏' : '💽'} ${v.label}`, v.mount_point]);
+  return (
+    <div className="flex flex-wrap gap-1 border-b border-ink-600 px-1.5 pb-1.5">
+      {places.map(([l, p]) => (
+        <button key={p} className="btn !h-6 !px-2 !text-[10px] !normal-case" onClick={() => browse(p)}>{l}</button>
+      ))}
+    </div>
+  );
+}
+
 function Explorer() {
   const { explorer, browse } = useLibrary();
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="explorer">
       <div className="flex items-center gap-1.5 border-b border-ink-600 p-1.5">
         <button className="btn" disabled={!explorer.parent} onClick={() => explorer.parent && browse(explorer.parent)}>↑</button>
-        <input className="input flex-1" value={explorer.path} onChange={(e) => useLibrary.setState({ explorer: { ...explorer, path: e.target.value } })} onKeyDown={(e) => e.key === 'Enter' && browse(explorer.path)} />
-        <button className="btn on" onClick={() => importPath(explorer.path)}>⇩ Importer ce dossier</button>
-        <button className="btn" onClick={async () => { await call('library.add_folder', { path: explorer.path, analyze: true }); void useLibrary.getState().loadFolders(); }}>＋ Dossier musical</button>
+        {isWeb ? (
+          <div className="input flex flex-1 items-center truncate" data-testid="explorer-path">🖥 {explorer.display ?? explorer.path}</div>
+        ) : (
+          <input className="input flex-1" value={explorer.path} onChange={(e) => useLibrary.setState({ explorer: { ...explorer, path: e.target.value } })} onKeyDown={(e) => e.key === 'Enter' && browse(explorer.path)} />
+        )}
+        <button className="btn on" onClick={() => importPath(explorer.path)} data-testid="explorer-import">⇩ Importer ce dossier</button>
+        {!isWeb && <button className="btn" onClick={async () => { await call('library.add_folder', { path: explorer.path, analyze: true }); void useLibrary.getState().loadFolders(); }}>＋ Dossier musical</button>}
       </div>
+      {!isWeb && <QuickPlaces />}
       {explorer.error && <div className="p-2 text-[12px] text-danger">{explorer.error}</div>}
       <div className="scroll-thin min-h-0 flex-1 overflow-auto p-1 text-[12px]">
         {explorer.dirs.map((d) => (
@@ -574,7 +677,7 @@ function Explorer() {
           </div>
         ))}
         {explorer.files.map((f) => (
-          <div key={f.path} className="group flex h-6 items-center gap-2 rounded px-2 hover:bg-ink-700" onDoubleClick={() => loadPath(useUi.getState().focusedDeck, f.path)}>
+          <div key={f.path} className="group flex h-6 items-center gap-2 rounded px-2 hover:bg-ink-700" onDoubleClick={() => loadPath(useUi.getState().focusedDeck, f.path)} data-testid={`explorer-file-${f.name}`}>
             <span className="flex-1 truncate">♫ {f.name}</span>
             <span className="text-ink-400">{fmtBytes(f.size)}</span>
             <button className="btn !h-5 !px-1.5 opacity-0 group-hover:opacity-100" onClick={() => loadPath(0, f.path)}>A</button>

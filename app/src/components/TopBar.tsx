@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from 'react';
-import { bridge, isWeb } from '../lib/engine';
+import { bridge, call, isWeb } from '../lib/engine';
 import { useEngine } from '../store/engine';
 import { useUi } from '../store/ui';
 
@@ -50,6 +50,37 @@ export function InstallButton({ className = '' }: { className?: string }) {
   );
 }
 
+/** Mix recording (desktop: WAV file; web: downloaded audio file). */
+function RecButton() {
+  const [on, setOn] = useState(false);
+  const [t0, setT0] = useState(0);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    const id = setInterval(() => tick((x) => x + 1), 500);
+    return () => clearInterval(id);
+  }, [on]);
+  const toggle = async () => {
+    try {
+      const r = await call<any>('engine.record', { on: !on });
+      setOn(r.recording);
+      if (r.recording) setT0(Date.now());
+      else if (r.path) {
+        useUi.getState().toast('success', `Mix enregistré (${Math.round(r.seconds ?? 0)} s) : ${r.path}`, 9000);
+        if (!isWeb) void bridge.showItem(r.path);
+      }
+    } catch (e: any) {
+      useUi.getState().toast('error', e?.message ?? String(e));
+    }
+  };
+  const el = Math.floor((Date.now() - t0) / 1000);
+  return (
+    <button className={`btn ${on ? 'on' : ''}`} style={{ ['--accent' as any]: '#ef4444' }} onClick={toggle} title="Enregistrer le mix (sortie Master)" data-testid="rec">
+      ● {on ? `${String(Math.floor(el / 60)).padStart(2, '0')}:${String(el % 60).padStart(2, '0')}` : 'REC'}
+    </button>
+  );
+}
+
 export const TopBar = memo(function TopBar() {
   const audio = useEngine((s) => s.audio);
   const engineState = useEngine((s) => s.engineState);
@@ -80,6 +111,7 @@ export const TopBar = memo(function TopBar() {
       {pending > 0 && <span className="text-[11px] text-turq">Analyse : {pending} en attente</span>}
       {midi.length > 0 && <span className="text-[11px] text-ink-300" title={midi.join(', ')}>MIDI ● {midi.length}</span>}
       <div className="flex-1" />
+      <RecButton />
       <InstallButton />
       <Clock />
       <button className="btn btn-ghost" onClick={() => bridge.toggleFullscreen()} title="Plein écran (F11)">{fullscreen ? '⤡' : '⤢'}</button>

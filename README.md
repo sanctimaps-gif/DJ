@@ -27,6 +27,16 @@ Documentation :
 - [Rapport de tests et validations restantes](docs/TESTS.md)
 - [Licences tierces](THIRD_PARTY_LICENSES.md)
 
+## Commandes façon Rekordbox (ajoutées)
+
+- **Pads de performance** : HOT CUE (A à H, nom + couleur), BEAT JUMP (±1, ±4, ±8, ±16 temps), BEAT LOOP (1/4 à 32 temps).
+- **SLIP** : la lecture continue en arrière-plan pendant un scratch, une boucle ou un hot cue maintenu, puis reprend là où le morceau serait.
+- **KEY SYNC** (accorde la tonalité sur l’autre platine), **MASTER / BEAT SYNC** (l’autre platine suit le tempo), **MT** (key lock), **Q**, **TAP** (BPM au tapotement), **VINYL BRAKE**.
+- **VOCAL / INST / BASS / DRUMS** : coupures par isolation **approximative** (filtres et analyse des transitoires). Ce n’est pas une séparation par IA comme les « stems » de Rekordbox : la voix est atténuée, pas parfaitement retirée.
+- **● REC** : enregistrement du mix (WAV dans `%APPDATA%\NEXUS DJ\data\recordings` sur l’application Windows ; fichier téléchargé dans la version navigateur).
+- Bibliothèque : colonnes pochette et note (étoiles cliquables) ; **section Ordinateur** (Edge/Chrome) pour parcourir les dossiers de l’ordinateur et de la clé USB, et raccourcis Musique / Bureau / Téléchargements / lecteurs dans l’application Windows.
+- **Tout sur un seul écran** : platines, mixer et bibliothèque visibles ensemble, sans défilement ; glisser un morceau de la liste vers une platine.
+
 ## Fonctionnalités (toutes reliées au moteur audio)
 
 - **2 platines indépendantes** : play/pause, cue type CDJ (preview au maintien), pitch ±8/16/50 %, key lock (time-stretch WSOLA, tonalité préservée), changement de tonalité ±12 demi-tons, pitch bend, sync tempo + phase (et sync permanent), 8 hot cues (couleur, nom), loops (auto 1/4 à 32 temps, in/out, reloop, ½, ×2, mémorisation), beat jump, quantize, retour au début. Le chargement d’une platine n’interrompt jamais l’autre.

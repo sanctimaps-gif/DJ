@@ -26,4 +26,5 @@ base64 = "0.22"
 
 [dev-dependencies]
 tempfile.workspace = true
+rtrb = "0.3"
 rustfft.workspace = true

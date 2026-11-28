@@ -15,6 +15,7 @@ interface Filters {
 
 interface ExplorerState {
   path: string;
+  display?: string;
   parent: string | null;
   dirs: { name: string; path: string }[];
   files: { name: string; path: string; size: number }[];
@@ -154,7 +155,7 @@ export const useLibrary = create<LibraryState>((set, get) => ({
     set({ view: 'explorer' });
     try {
       const r = await call<any>('library.browse', { path });
-      set({ explorer: { path: r.path, parent: r.parent ?? null, dirs: r.dirs, files: r.files, error: null } });
+      set({ explorer: { path: r.path, display: r.display ?? r.path, parent: r.parent ?? null, dirs: r.dirs, files: r.files, error: null } });
     } catch (e: any) {
       set({ explorer: { ...get().explorer, path, error: e?.message ?? String(e) } });
     }

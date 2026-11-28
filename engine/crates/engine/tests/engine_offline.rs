@@ -578,3 +578,83 @@ fn stability_long_random_session() {
     eprintln!("10 min rendered in {el:.2}s, worst 50ms block {:?}", worst);
     assert!(el < 120.0, "too slow: {el}s for 600 s of audio");
 }
+
+#[test]
+fn slip_resumes_where_the_track_would_be() {
+    let mut r = Rig::new();
+    r.load(0, sine_track(440.0, 30.0, 1), 120.0);
+    r.send(Command::SetQuantize { deck: 0, on: false });
+    r.send(Command::SetSlip { deck: 0, on: true });
+    r.send(Command::Seek { deck: 0, pos: 5.0 });
+    r.send(Command::Play { deck: 0, on: true });
+    r.render(0.2);
+    r.send(Command::AutoLoop { deck: 0, beats: 1.0 }); // 0.5 s loop
+    r.render(2.0);
+    let s = r.status();
+    assert!(s.decks[0].slip_active && s.decks[0].position < 6.0);
+    assert!((s.decks[0].slip_position - 7.2).abs() < 0.05, "shadow {}", s.decks[0].slip_position);
+    r.send(Command::LoopOff { deck: 0 });
+    r.render(0.1);
+    let p = r.status().decks[0].position;
+    assert!((p - 7.3).abs() < 0.05, "resumed at {p}");
+    // Without slip the loop exit continues from inside the loop.
+    r.send(Command::SetSlip { deck: 0, on: false });
+    r.send(Command::AutoLoop { deck: 0, beats: 1.0 });
+    r.render(1.0);
+    r.send(Command::LoopOff { deck: 0 });
+    r.render(0.05);
+    assert!(r.status().decks[0].position < 8.5);
+}
+
+#[test]
+fn vinyl_brake_slows_down_to_a_stop() {
+    let mut r = Rig::new();
+    r.load(0, sine_track(440.0, 30.0, 1), 120.0);
+    r.send(Command::SetCrossfader { value: 0.0 });
+    r.send(Command::Play { deck: 0, on: true });
+    r.render(0.5);
+    r.send(Command::Brake { deck: 0, seconds: 1.0 });
+    r.render(0.3);
+    assert!(r.status().decks[0].braking);
+    r.render(1.0);
+    let s = r.status();
+    assert!(!s.decks[0].playing && !s.decks[0].braking);
+    assert!(s.decks[0].position > 0.8 && s.decks[0].position < 1.5, "pos {}", s.decks[0].position);
+}
+
+#[test]
+fn stems_bass_and_vocal_isolation() {
+    let mut r = Rig::new();
+    let n = SR as usize * 4;
+    // "bass" 60 Hz in both channels; "vocal" 1 kHz centred; "inst" 3 kHz left only.
+    let l: Vec<f32> = (0..n).map(|i| { let t = i as f32 / SR as f32; 0.2 * (std::f32::consts::TAU * 60.0 * t).sin() + 0.2 * (std::f32::consts::TAU * 1000.0 * t).sin() + 0.2 * (std::f32::consts::TAU * 3000.0 * t).sin() }).collect();
+    let rr: Vec<f32> = (0..n).map(|i| { let t = i as f32 / SR as f32; 0.2 * (std::f32::consts::TAU * 60.0 * t).sin() + 0.2 * (std::f32::consts::TAU * 1000.0 * t).sin() - 0.2 * (std::f32::consts::TAU * 3000.0 * t).sin() }).collect();
+    r.load(0, Arc::new(TrackBuffer { left: l, right: rr, sample_rate: SR, track_id: 1 }), 120.0);
+    r.send(Command::SetCrossfader { value: 0.0 });
+    r.send(Command::Play { deck: 0, on: true });
+    let (m, _) = r.render(0.5);
+    let (b0, v0) = (tone(&m[9600..], 60.0), tone(&m[9600..], 1000.0));
+    r.send(Command::SetStemMute { ch: 0, stem: 2, muted: true }); // bass
+    let (m, _) = r.render(0.5);
+    assert!(tone(&m[9600..], 60.0) < b0 * 0.15, "bass not removed");
+    assert!(tone(&m[9600..], 1000.0) > v0 * 0.8, "vocal damaged by bass mute");
+    r.send(Command::SetStemMute { ch: 0, stem: 2, muted: false });
+    r.send(Command::SetStemMute { ch: 0, stem: 0, muted: true }); // vocal
+    let (m, _) = r.render(0.5);
+    assert!(tone(&m[9600..], 1000.0) < v0 * 0.35, "centred vocal not reduced: {} vs {v0}", tone(&m[9600..], 1000.0));
+}
+
+#[test]
+fn recorder_tap_receives_master() {
+    let mut r = Rig::new();
+    let (tx, mut rx) = rtrb::RingBuffer::<f32>::new(48_000 * 4);
+    r.load(0, sine_track(440.0, 5.0, 1), 120.0);
+    r.send(Command::SetCrossfader { value: 0.0 });
+    r.send(Command::SetRecorder { tap: Some(tx) });
+    r.send(Command::Play { deck: 0, on: true });
+    let (m, _) = r.render(0.5);
+    let mut got = Vec::new();
+    while let Ok(v) = rx.pop() { got.push(v); }
+    assert_eq!(got.len(), m.len() * 2);
+    assert!((got[2000] - m[1000]).abs() < 1e-6);
+}

@@ -190,3 +190,32 @@ fn corrupt_file_reports_error() {
     let err = e.wait_event("deck.load_error", 10);
     assert!(["unsupported", "corrupt"].contains(&err["code"].as_str().unwrap()), "{err}");
 }
+
+#[test]
+fn record_mix_to_wav_and_new_deck_commands() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = Engine::start(dir.path());
+    e.ok("deck.load", json!({"deck": 0, "path": fx("loop128_am.flac")}));
+    e.wait_event("deck.loaded", 20);
+    e.ok("mixer.set", json!({"param": "crossfader", "value": 0.0}));
+    e.ok("deck.slip", json!({"deck": 0, "on": true}));
+    e.ok("deck.stem", json!({"deck": 0, "stem": "bass", "muted": true}));
+    assert_eq!(e.call("deck.stem", json!({"deck": 0, "stem": "piano", "muted": true}))["ok"], false);
+    let r = e.ok("engine.record", json!({"on": true}));
+    let path = r["path"].as_str().unwrap().to_string();
+    e.ok("deck.play", json!({"deck": 0, "on": true}));
+    let s = e.settle(1200);
+    assert_eq!(s["decks"][0]["slip"], true);
+    e.ok("deck.brake", json!({"deck": 0, "seconds": 0.3}));
+    e.settle(600);
+    let r = e.ok("engine.record", json!({"on": false}));
+    assert!(r["seconds"].as_f64().unwrap() > 1.0, "{r}");
+    let bytes = std::fs::read(&path).unwrap();
+    assert_eq!(&bytes[0..4], b"RIFF");
+    assert_eq!(&bytes[8..12], b"WAVE");
+    let data_len = u32::from_le_bytes(bytes[40..44].try_into().unwrap()) as usize;
+    assert_eq!(data_len + 44, bytes.len());
+    let samples: Vec<f32> = bytes[44..].chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect();
+    assert!(samples.iter().fold(0.0f32, |a, &b| a.max(b.abs())) > 0.05, "recording contains audio");
+    assert_eq!(e.settle(100)["decks"][0]["playing"], false, "brake stopped the deck");
+}
