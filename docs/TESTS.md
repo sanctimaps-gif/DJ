@@ -56,6 +56,15 @@ Les tests du graphe audio (`engine/crates/engine/tests/engine_offline.rs`) rende
 - Fichier manquant au chargement : erreur propre, la platine garde son morceau précédent.
 - Moteur : redémarrage automatique en cas d’arrêt (supervision Electron).
 
+## Intégration continue (GitHub Actions)
+
+| Job | Statut |
+|---|---|
+| Engine tests (Rust, Ubuntu) | ✅ |
+| App tests (Vitest + 22 E2E Electron sous Xvfb) | ✅ |
+| Windows installer (NSIS + zip, windows-latest) | ✅ installateur produit |
+| macOS DMG | ⛔ runner macOS non disponible sur ce dépôt (job annulé au démarrage) |
+
 ## Validations matérielles restant à effectuer
 
 L’environnement de développement ne dispose ni de carte son, ni de clé USB physique, ni de contrôleur MIDI. Les points suivants sont **implémentés mais non validés sur matériel** :

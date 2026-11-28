@@ -71,6 +71,7 @@ Variables utiles : `NEXUS_NULL_AUDIO=1` (sortie silencieuse, sans carte son), `N
 
 ## État du projet — honnêteté sur ce qui est validé
 
-- Tous les tests automatisés passent (voir [docs/TESTS.md](docs/TESTS.md)) sur Linux ; le moteur se compile pour Windows (cross-compilation vérifiée) ; le workflow CI construit et teste Windows et macOS sur des machines natives.
+- Tous les tests automatisés passent localement et sur GitHub Actions : tests Rust, tests UI, 22 tests E2E Electron. Le job « Windows installer (NSIS) » construit sur un runner Windows natif l’installateur `NEXUS-DJ-Setup-1.0.0-x64.exe` et le zip portable (artefact `nexus-dj-windows` de l’onglet Actions).
+- **macOS** : le job DMG est prêt dans `.github/workflows/build.yml`, mais les runners macOS sont annulés immédiatement sur ce dépôt (non disponibles pour le compte). Le DMG se construit sur un Mac avec `npm run dist:mac`, ou en activant les runners macOS de GitHub Actions. La version macOS n’a donc pas encore été compilée ni testée.
 - **Non validé sur matériel réel** (l’environnement de développement n’a ni carte son ni contrôleur) : sortie sur interface audio réelle, latence mesurée, préécoute sur carte multicanale, déconnexion physique d’une carte son ou d’une clé USB, contrôleurs MIDI physiques. Ces points sont implémentés et testés par simulation, la liste des validations matérielles à faire est dans [docs/TESTS.md](docs/TESTS.md).
 - Limites connues : pas d’ASIO (Windows : WASAPI) ; HE-AAC non pris en charge par Symphonia ; analyse BPM pensée pour des tempos constants ; pas encore de sortie LED MIDI ni d’enregistrement du mix.
