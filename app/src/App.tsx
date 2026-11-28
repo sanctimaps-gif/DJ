@@ -8,32 +8,11 @@ import { WaveformStack } from './components/Waveforms';
 import { useShortcuts } from './lib/useShortcuts';
 import { useEngine } from './store/engine';
 import { MobileLayout, useIsMobile } from './components/Mobile';
-import { webBridge } from './lib/engine';
 import { useUi } from './store/ui';
 import { importDropped } from './store/actions';
 import { useState } from 'react';
 import { useDense, useViewport } from './lib/useViewport';
 
-/** Browsers (iOS in particular) only start audio after a user gesture. */
-function AudioUnlock() {
-  const state = useEngine((s) => s.webAudioState);
-  if (!webBridge || state === 'running') return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6" data-testid="audio-unlock">
-      <button
-        className="panel flex max-w-sm flex-col items-center gap-3 p-6 text-center"
-        onClick={() => void webBridge?.ctx?.resume()}
-      >
-        <div className="h-14 w-14 rounded-2xl" style={{ background: 'conic-gradient(from 200deg, #2f7bff, #a855f7, #14e0c8, #2f7bff)', boxShadow: '0 0 30px #2f7bff88' }} />
-        <span className="text-[18px] font-black tracking-[0.16em] text-white">NEXUS<span className="text-electric">DJ</span></span>
-        <span className="text-[15px] font-semibold text-white">Touchez pour activer le son</span>
-        <span className="text-[12px] text-ink-300">Version web : le moteur audio de NEXUS DJ tourne dans votre navigateur. Vos morceaux restent sur votre appareil.</span>
-      </button>
-    </div>
-  );
-}
-
-/** Drop files or whole folders (e.g. from a USB key in Windows Explorer) anywhere to import. */
 function DropZone() {
   const [over, setOver] = useState(false);
   useEffect(() => {
@@ -116,7 +95,6 @@ export default function App() {
         <SettingsModal />
         <Toasts />
         <EngineOverlay />
-        <AudioUnlock />
         <DropZone />
       </>
     );
@@ -141,7 +119,6 @@ export default function App() {
       <SettingsModal />
       <Toasts />
       <EngineOverlay />
-      <AudioUnlock />
       <DropZone />
     </div>
   );

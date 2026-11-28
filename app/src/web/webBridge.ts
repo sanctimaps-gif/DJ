@@ -170,10 +170,13 @@ export class WebBridge implements NexusBridge {
       this.wreq.delete(e.data.id);
       e.data.ok ? p.resolve(e.data.result) : p.reject(new Error(e.data.error));
     };
+    // Browsers only allow audio after a user interaction: the engine starts
+    // automatically on the first click / key / touch anywhere (no splash screen).
     const resume = () => {
       if (ctx.state !== 'running') void ctx.resume();
     };
-    ['pointerdown', 'keydown', 'touchend'].forEach((ev) => window.addEventListener(ev, resume, { capture: true }));
+    void ctx.resume().catch(() => {});
+    ['pointerdown', 'pointerup', 'click', 'keydown', 'touchstart', 'touchend'].forEach((ev) => window.addEventListener(ev, resume, { capture: true, passive: true }));
     ctx.onstatechange = () => {
       this.audioState = ctx.state;
       this.emit('web.audio_state', { state: ctx.state });
