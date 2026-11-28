@@ -40,14 +40,25 @@ const wait = (ms) => p.waitForTimeout(ms);
 await test('démo chargée sur A et B, lecture', async () => {
   await p.click('[data-testid=load-demo]');
   await p.waitForFunction(() => document.querySelectorAll('[data-testid^=row-]').length === 2 && ![...document.querySelectorAll('[data-testid^=row-]')].some((r) => r.textContent.includes('…')), null, { timeout: 60000 });
-  await p.dragAndDrop('[data-testid=row-0]', '[data-testid=deck-header-0]');
-  await p.dragAndDrop('[data-testid=row-1]', '[data-testid=deck-header-1]');
+  await p.click('[data-testid=row-0]');
+  await p.click('[data-testid=pick-a]');
+  await p.waitForFunction(() => !document.querySelector('[data-testid=play-0]').disabled, null, { timeout: 20000 });
+  await p.click('[data-testid=row-1]');
+  await p.click('[data-testid=pick-b]');
   await p.waitForFunction(() => !document.querySelector('[data-testid=play-1]').disabled, null, { timeout: 20000 });
   await p.click('[data-testid=play-0]');
   await p.click('[data-testid=play-1]');
   await wait(600);
   const s = await st();
   assert(s.decks[0].playing && s.decks[1].playing, 'both playing');
+});
+
+await test('clic sur un morceau → choix platine A / B', async () => {
+  await p.click('[data-testid=row-0]');
+  await p.waitForSelector('[data-testid=load-picker]', { timeout: 3000 });
+  await p.screenshot({ path: `${out}/web-load-picker.png` });
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('[data-testid=load-picker]', { state: 'detached', timeout: 3000 });
 });
 
 await test('tout tient à l’écran (pas de défilement)', async () => {

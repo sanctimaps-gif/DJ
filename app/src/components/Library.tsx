@@ -457,6 +457,61 @@ function TrackEditor({ track, onClose }: { track: TrackRow; onClose(): void }) {
   );
 }
 
+/** Small popup shown when a track is clicked: load it on deck A or B. */
+function LoadPicker({ pick, onClose }: { pick: { x: number; y: number; row: TrackRow }; onClose(): void }) {
+  const decks = useEngine((s) => s.decks);
+  const status = useEngine((s) => s.status?.decks);
+  const colors = useUi(useShallow((s) => [s.prefs.deckColorA, s.prefs.deckColorB]));
+  useEffect(() => {
+    const down = () => onClose();
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      if (e.key.toLowerCase() === 'a' || e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); go(0); }
+      if (e.key.toLowerCase() === 'b' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); go(1); }
+    };
+    const t = setTimeout(() => window.addEventListener('pointerdown', down), 0);
+    window.addEventListener('keydown', key, true);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('pointerdown', down);
+      window.removeEventListener('keydown', key, true);
+    };
+  });
+  const go = (d: number) => {
+    loadTrack(d, pick.row.id);
+    onClose();
+  };
+  const W = 300;
+  const left = Math.max(8, Math.min(pick.x + 12, window.innerWidth - W - 8));
+  const top = Math.max(8, Math.min(pick.y - 40, window.innerHeight - 110));
+  return (
+    <div className="panel fixed z-50 flex flex-col gap-1.5 p-2" style={{ left, top, width: W }} onPointerDown={(e) => e.stopPropagation()} data-testid="load-picker">
+      <div className="truncate text-[11px] text-ink-300">
+        Charger <b className="text-white">{pick.row.title || '(sans titre)'}</b>
+        {pick.row.artist ? ` — ${pick.row.artist}` : ''}
+      </div>
+      <div className="flex gap-1.5">
+        {[0, 1].map((d) => {
+          const playing = status?.[d]?.playing && status?.[d]?.loaded;
+          return (
+            <button
+              key={d}
+              className="btn on !h-12 flex-1 flex-col !gap-0 !normal-case"
+              style={{ ['--accent' as any]: colors[d] }}
+              onClick={() => go(d)}
+              title={playing ? 'Cette platine est en lecture : mettez-la en pause pour la remplacer' : ''}
+              data-testid={`pick-${d === 0 ? 'a' : 'b'}`}
+            >
+              <span className="text-[14px] font-black uppercase">▶ Platine {d === 0 ? 'A' : 'B'}</span>
+              <span className="max-w-[130px] truncate text-[9px] font-normal opacity-80">{playing ? '⚠ en lecture' : decks[d].track ? `remplace : ${decks[d].track!.title}` : 'vide'}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 const TrackTable = memo(function TrackTable() {
   const t = useT();
   const { rows, sort, toggleSort, selected, select, lastClicked, source } = useLibrary();
@@ -468,6 +523,7 @@ const TrackTable = memo(function TrackTable() {
   const [height, setHeight] = useState(300);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [edit, setEdit] = useState<TrackRow | null>(null);
+  const [pick, setPick] = useState<{ x: number; y: number; row: TrackRow } | null>(null);
 
   useEffect(() => {
     const el = scroller.current;
@@ -582,8 +638,15 @@ const TrackTable = memo(function TrackTable() {
                   key={`${r.id}-${r.entry_id ?? ''}-${i}`}
                   className={`absolute left-0 right-0 flex cursor-default items-center text-[12px] ${sel ? 'bg-electric/25' : i % 2 ? 'bg-ink-900/40' : ''} hover:bg-ink-600/60`}
                   style={{ top: i * ROW_H, height: ROW_H }}
-                  onClick={(e) => onRowClick(e, r, i)}
-                  onDoubleClick={() => loadTrack(useUi.getState().focusedDeck, r.id)}
+                  onClick={(e) => {
+                    onRowClick(e, r, i);
+                    // Plain click: propose loading on deck A or B.
+                    if (!e.shiftKey && !e.ctrlKey && !e.metaKey && !(e.target as HTMLElement).closest('button')) setPick({ x: e.clientX, y: e.clientY, row: r });
+                  }}
+                  onDoubleClick={() => {
+                    setPick(null);
+                    loadTrack(useUi.getState().focusedDeck, r.id);
+                  }}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     const ids = sel ? selected : [r.id];
@@ -623,6 +686,7 @@ const TrackTable = memo(function TrackTable() {
       </div>
       {menu && <ContextMenu menu={menu} onClose={() => setMenu(null)} onEdit={(r) => setEdit(r)} />}
       {edit && <TrackEditor track={edit} onClose={() => setEdit(null)} />}
+      {pick && <LoadPicker pick={pick} onClose={() => setPick(null)} />}
     </div>
   );
 });
@@ -680,8 +744,8 @@ function Explorer() {
           <div key={f.path} className="group flex h-6 items-center gap-2 rounded px-2 hover:bg-ink-700" onDoubleClick={() => loadPath(useUi.getState().focusedDeck, f.path)} data-testid={`explorer-file-${f.name}`}>
             <span className="flex-1 truncate">♫ {f.name}</span>
             <span className="text-ink-400">{fmtBytes(f.size)}</span>
-            <button className="btn !h-5 !px-1.5 opacity-0 group-hover:opacity-100" onClick={() => loadPath(0, f.path)}>A</button>
-            <button className="btn !h-5 !px-1.5 opacity-0 group-hover:opacity-100" onClick={() => loadPath(1, f.path)}>B</button>
+            <button className="btn !h-5 !px-2" style={{ color: 'var(--deck-a)' }} onClick={() => loadPath(0, f.path)} title="Charger sur la platine A">▶ A</button>
+            <button className="btn !h-5 !px-2" style={{ color: 'var(--deck-b)' }} onClick={() => loadPath(1, f.path)} title="Charger sur la platine B">▶ B</button>
           </div>
         ))}
         {!explorer.error && explorer.dirs.length + explorer.files.length === 0 && <div className="p-4 text-ink-400">Dossier vide ou sans fichier audio pris en charge.</div>}
