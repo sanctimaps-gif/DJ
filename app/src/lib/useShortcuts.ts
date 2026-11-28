@@ -82,7 +82,7 @@ export function useShortcuts() {
       // Release every held combo using this key (modifiers may have changed).
       for (const combo of [...held]) {
         const key = combo.split('+').pop();
-        const cur = comboFromEvent({ ...e, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false }).split('+').pop();
+        const cur = comboFromEvent({ key: e.key, code: e.code, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false }).split('+').pop();
         if (key === cur) {
           held.delete(combo);
           const action = invert(useUi.getState().prefs.shortcuts).get(combo);

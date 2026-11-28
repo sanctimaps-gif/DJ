@@ -69,7 +69,7 @@ export function togglePfl(ch: number) {
   setMixer('pfl', on, ch);
   const audio = useEngine.getState().audio;
   if (on && audio && !audio.cue_available) {
-    useUi.getState().toast('warning', audio.cue_message || 'Aucune sortie casque indépendante : la préécoute n’est pas audible séparément du Master.', 7000);
+    useUi.getState().toast('warning', 'Préécoute casque : ' + (audio.cue_message || 'aucune sortie casque indépendante : la préécoute n’est pas audible séparément du Master.'), 7000);
   }
 }
 

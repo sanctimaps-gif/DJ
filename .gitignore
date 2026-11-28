@@ -13,3 +13,4 @@ Thumbs.db
 app/test-results/
 app/playwright-report/
 coverage/
+app/resources/bin/
