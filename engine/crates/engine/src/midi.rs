@@ -81,7 +81,7 @@ pub struct MappingEntry {
 }
 
 /// Built-in controller profiles (auto-selected by device name).
-pub const BUILTIN_PROFILES: &[&str] = &[include_str!("../profiles/pioneer-ddj-400.json")];
+pub const BUILTIN_PROFILES: &[&str] = &[include_str!("../profiles/pioneer-ddj-400.json"), include_str!("../profiles/pioneer-ddj-flx4.json")];
 
 /// Returns (profile name, mapping) of a built-in profile matching the port name.
 pub fn builtin_for(port: &str) -> Option<(String, Vec<MappingEntry>)> {
@@ -143,7 +143,7 @@ pub fn action_names() -> Vec<String> {
         for a in [
             "play", "cue", "sync", "sync_lock", "keylock", "pfl", "jog", "jog_touch", "jog_search", "pitch", "bend_up", "bend_down",
             "eq_high", "eq_mid", "eq_low", "gain", "filter", "volume", "loop_in", "loop_out", "loop_toggle", "loop_halve", "loop_double",
-            "auto_loop_4", "auto_loop_8", "beatjump_back", "beatjump_fwd", "load",
+            "auto_loop_4", "auto_loop_8", "beatjump_back", "beatjump_fwd", "load", "start", "slip", "brake",
         ] {
             v.push(format!("deck.{d}.{a}"));
         }
@@ -151,13 +151,19 @@ pub fn action_names() -> Vec<String> {
             v.push(format!("deck.{d}.hotcue.{i}"));
             v.push(format!("deck.{d}.hotcue_delete.{i}"));
         }
+        for b in ["0.25", "0.5", "1", "2", "4", "8", "16", "32"] {
+            v.push(format!("deck.{d}.loop.{b}"));
+        }
+        for b in ["-8", "-4", "-2", "-1", "1", "2", "4", "8"] {
+            v.push(format!("deck.{d}.jump.{b}"));
+        }
         for s in 1..=3 {
             v.push(format!("fx.{d}.{s}.on"));
             v.push(format!("fx.{d}.{s}.wet"));
             v.push(format!("fx.{d}.{s}.p1"));
         }
     }
-    for a in ["mixer.crossfader", "mixer.master", "mixer.cue_mix", "mixer.headphone", "browser.scroll", "browser.up", "browser.down"] {
+    for a in ["mixer.crossfader", "mixer.master", "mixer.cue_mix", "mixer.headphone", "browser.scroll", "browser.up", "browser.down", "browser.load_focused"] {
         v.push(a.to_string());
     }
     v
@@ -238,6 +244,7 @@ mod tests {
         let play = map.iter().find(|e| e.action == "deck.a.play").unwrap();
         assert_eq!((play.channel, play.data1), (0, 0x0B));
         assert!(builtin_for("Some Other Controller").is_none());
+        assert_eq!(builtin_for("DDJ-FLX4 MIDI 1").unwrap().0, "Pioneer DDJ-FLX4");
     }
 
     #[test]

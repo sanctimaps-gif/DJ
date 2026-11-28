@@ -21,32 +21,72 @@ if (typeof window !== 'undefined') {
   });
 }
 
-/** "Install the app" button (web edition, Chrome / Edge). */
+function installHelp(): { title: string; steps: string[] } {
+  const ua = navigator.userAgent;
+  if (/iPhone|iPad|iPod/.test(ua)) return { title: 'iPhone / iPad (Safari)', steps: ['Touchez le bouton Partager (carré avec une flèche) en bas de Safari.', 'Choisissez « Sur l’écran d’accueil ».', 'Touchez « Ajouter » : NEXUS DJ apparaît comme une application.'] };
+  if (/Android/.test(ua)) return { title: 'Android (Chrome)', steps: ['Ouvrez le menu ⋮ de Chrome.', 'Touchez « Installer l’application » (ou « Ajouter à l’écran d’accueil »).'] };
+  if (/Edg\//.test(ua)) return { title: 'Microsoft Edge', steps: ['Cliquez sur le menu … en haut à droite.', 'Applications → « Installer ce site en tant qu’application ».', 'Cliquez « Installer » : NEXUS DJ s’ouvre dans sa propre fenêtre, avec une icône sur le bureau et dans le menu Démarrer.'] };
+  if (/Firefox\//.test(ua)) return { title: 'Firefox', steps: ['Firefox ne sait pas installer un site comme application, ni utiliser une platine (MIDI).', 'Ouvrez ce site dans Microsoft Edge ou Google Chrome, puis cliquez à nouveau sur « Installer l’application ».'] };
+  if (/Safari\//.test(ua) && !/Chrome\//.test(ua)) return { title: 'Safari (Mac)', steps: ['Menu Fichier → « Ajouter au Dock ».', 'Pour utiliser une platine, préférez Chrome ou Edge (Safari ne gère pas le MIDI).'] };
+  return { title: 'Google Chrome', steps: ['Cliquez sur l’icône d’installation (écran avec une flèche) à droite de la barre d’adresse,', 'ou menu ⋮ → « Caster, enregistrer et partager » → « Installer la page en tant qu’application ».', 'Cliquez « Installer » : NEXUS DJ s’ouvre dans sa propre fenêtre, avec une icône sur le bureau.'] };
+}
+
+/** "Install the app" button (web edition): always visible. Uses the browser's
+ * install prompt when available, otherwise shows the steps for this browser. */
 export function InstallButton({ className = '' }: { className?: string }) {
-  const [can, setCan] = useState(!!deferredPrompt);
-  const standalone = typeof window !== 'undefined' && window.matchMedia?.('(display-mode: standalone)').matches;
+  const [, setCan] = useState(!!deferredPrompt);
+  const [help, setHelp] = useState(false);
+  const [installed, setInstalled] = useState(() => typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as any).standalone === true));
   useEffect(() => {
     const h = () => setCan(true);
+    const done = () => setInstalled(true);
     window.addEventListener('nexus:installable', h);
-    window.addEventListener('appinstalled', () => setCan(false));
-    return () => window.removeEventListener('nexus:installable', h);
+    window.addEventListener('appinstalled', done);
+    return () => {
+      window.removeEventListener('nexus:installable', h);
+      window.removeEventListener('appinstalled', done);
+    };
   }, []);
-  if (!isWeb || standalone || !can) return null;
+  if (!isWeb) return null;
+  const info = installHelp();
   return (
-    <button
-      className={`btn on ${className}`}
-      style={{ ['--accent' as any]: 'var(--color-turq)' }}
-      onClick={async () => {
-        deferredPrompt?.prompt();
-        await deferredPrompt?.userChoice;
-        deferredPrompt = null;
-        setCan(false);
-      }}
-      data-testid="install-app"
-      title="Installer NEXUS DJ comme une application (fenêtre dédiée, icône sur le bureau et dans le menu Démarrer)"
-    >
-      ⬇ Installer l’application
-    </button>
+    <span className="relative">
+      <button
+        className={`btn on ${className}`}
+        style={{ ['--accent' as any]: installed ? 'var(--color-ok, #22c55e)' : 'var(--color-turq)' }}
+        onClick={async () => {
+          if (installed) {
+            useUi.getState().toast('success', 'NEXUS DJ est déjà installée comme application sur cet appareil.');
+            return;
+          }
+          if (deferredPrompt) {
+            deferredPrompt.prompt();
+            const r = await deferredPrompt.userChoice.catch(() => null);
+            deferredPrompt = null;
+            setCan(false);
+            if (r?.outcome === 'accepted') setInstalled(true);
+            return;
+          }
+          setHelp((h) => !h);
+        }}
+        data-testid="install-app"
+        title="Installer NEXUS DJ comme une application (fenêtre dédiée, icône sur le bureau et dans le menu Démarrer)"
+      >
+        {installed ? '✓ Application installée' : '⬇ Installer l’application'}
+      </button>
+      {help && (
+        <div className="absolute right-0 top-full z-50 mt-1 w-[min(340px,92vw)] rounded-lg border border-ink-600 bg-ink-900 p-3 text-[12px] shadow-xl" data-testid="install-help">
+          <div className="mb-1 flex items-center justify-between">
+            <b>Installer NEXUS DJ — {info.title}</b>
+            <button className="text-ink-300 hover:text-ink-100" onClick={() => setHelp(false)}>✕</button>
+          </div>
+          <ol className="list-decimal space-y-1 pl-4 text-ink-200">
+            {info.steps.map((s) => <li key={s}>{s}</li>)}
+          </ol>
+          <p className="mt-2 text-[10.5px] text-ink-400">Vos morceaux importés restent dans l’application installée (même stockage que le site).</p>
+        </div>
+      )}
+    </span>
   );
 }
 

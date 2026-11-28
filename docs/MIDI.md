@@ -4,6 +4,14 @@ NEXUS DJ détecte les ports d’entrée MIDI au démarrage et toutes les 3 secon
 
 **Version web (site)** : le même système fonctionne dans le navigateur grâce à Web MIDI — **Microsoft Edge ou Google Chrome** (Firefox et Safari ne le permettent pas ou mal). Au premier chargement, le navigateur demande « Autoriser l’accès aux appareils MIDI » : répondez **Autoriser**. Le branchement à chaud est géré.
 
+## Toutes les platines : 3 façons
+
+1. **Profil intégré automatique** : Pioneer DDJ-400 et DDJ-FLX4 (la FLX4 utilise la même table MIDI que la DDJ-400 pour les commandes principales).
+2. **Assistant « Configurer ma platine »** (Paramètres → Contrôleurs) : fonctionne avec n’importe quel contrôleur MIDI (Pioneer, Numark, Hercules, Denon, Reloop, Traktor, Roland…). Il demande de bouger chaque commande (PLAY, CUE, SYNC, jog, tempo, volume, EQ, filtre, casque, LOAD, boucles, 4 hot cues par platine, crossfader, navigation), détecte tout seul le type (bouton, fader 7 ou 14 bits, encodeur), et « Passer » saute ce que votre platine n’a pas. Le profil est enregistré au nom du contrôleur et **rechargé automatiquement à chaque branchement**.
+3. **Importer un mapping Mixxx (.midi.xml)** : le logiciel libre Mixxx publie des mappings pour la plupart des contrôleurs du marché. NEXUS DJ reprend toutes les commandes directes (lecture, cue, sync, mixer, EQ, filtre, crossfader, hot cues, boucles, sauts, navigation, voyants). Les commandes que Mixxx gère par script (souvent les jogs et la touche Shift) ne peuvent pas être reprises : le nombre ignoré est affiché, complétez-les avec l’assistant ou l’apprentissage.
+
+Les contrôleurs « HID » sans MIDI (rares, ex. certains anciens Traktor Kontrol) ne sont pas pris en charge.
+
 ## Pioneer DDJ-400 (profil intégré)
 
 Branchez la DDJ-400 en USB : le profil « Pioneer DDJ-400 » s’active tout seul (message « Profil intégré activé »), dans l’application comme sur le site.

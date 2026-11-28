@@ -1,0 +1,993 @@
+{
+ "name": "Pioneer DDJ-FLX4",
+ "device_match": "DDJ-FLX4",
+ "mapping": [
+  {
+   "kind": "note",
+   "channel": 0,
+   "data1": 11,
+   "action": "deck.a.play",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 0,
+   "data1": 12,
+   "action": "deck.a.cue",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 0,
+   "data1": 72,
+   "action": "deck.a.start",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 0,
+   "data1": 88,
+   "action": "deck.a.sync",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 0,
+   "data1": 92,
+   "action": "deck.a.sync_lock",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 0,
+   "data1": 84,
+   "action": "deck.a.pfl",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 0,
+   "data1": 16,
+   "action": "deck.a.loop_in",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 0,
+   "data1": 17,
+   "action": "deck.a.loop_out",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 0,
+   "data1": 77,
+   "action": "deck.a.loop_toggle",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 0,
+   "data1": 81,
+   "action": "deck.a.loop_halve",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 0,
+   "data1": 83,
+   "action": "deck.a.loop_double",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 0,
+   "data1": 19,
+   "action": "deck.a.auto_loop_4",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 0,
+   "data1": 54,
+   "action": "deck.a.jog_touch",
+   "control": "button"
+  },
+  {
+   "kind": "cc",
+   "channel": 0,
+   "data1": 34,
+   "action": "deck.a.jog",
+   "control": "relative_offset",
+   "scale": 0.001388888888888889
+  },
+  {
+   "kind": "cc",
+   "channel": 0,
+   "data1": 33,
+   "action": "deck.a.jog",
+   "control": "relative_offset",
+   "scale": 0.001388888888888889
+  },
+  {
+   "kind": "cc",
+   "channel": 0,
+   "data1": 35,
+   "action": "deck.a.jog_search",
+   "control": "relative_offset",
+   "scale": 0.005555555555555556
+  },
+  {
+   "kind": "cc",
+   "channel": 0,
+   "data1": 0,
+   "action": "deck.a.pitch",
+   "control": "absolute",
+   "msb14": true,
+   "invert": true
+  },
+  {
+   "kind": "cc",
+   "channel": 0,
+   "data1": 19,
+   "action": "deck.a.volume",
+   "control": "absolute",
+   "msb14": true
+  },
+  {
+   "kind": "cc",
+   "channel": 0,
+   "data1": 4,
+   "action": "deck.a.gain",
+   "control": "absolute",
+   "msb14": true
+  },
+  {
+   "kind": "cc",
+   "channel": 0,
+   "data1": 7,
+   "action": "deck.a.eq_high",
+   "control": "absolute",
+   "msb14": true
+  },
+  {
+   "kind": "cc",
+   "channel": 0,
+   "data1": 11,
+   "action": "deck.a.eq_mid",
+   "control": "absolute",
+   "msb14": true
+  },
+  {
+   "kind": "cc",
+   "channel": 0,
+   "data1": 15,
+   "action": "deck.a.eq_low",
+   "control": "absolute",
+   "msb14": true
+  },
+  {
+   "kind": "cc",
+   "channel": 6,
+   "data1": 23,
+   "action": "deck.a.filter",
+   "control": "absolute",
+   "msb14": true
+  },
+  {
+   "kind": "note",
+   "channel": 6,
+   "data1": 70,
+   "action": "deck.a.load",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 0,
+   "action": "deck.a.hotcue.1",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 8,
+   "data1": 0,
+   "action": "deck.a.hotcue_delete.1",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 8,
+   "action": "deck.a.hotcue_delete.1",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 1,
+   "action": "deck.a.hotcue.2",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 8,
+   "data1": 1,
+   "action": "deck.a.hotcue_delete.2",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 9,
+   "action": "deck.a.hotcue_delete.2",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 2,
+   "action": "deck.a.hotcue.3",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 8,
+   "data1": 2,
+   "action": "deck.a.hotcue_delete.3",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 10,
+   "action": "deck.a.hotcue_delete.3",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 3,
+   "action": "deck.a.hotcue.4",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 8,
+   "data1": 3,
+   "action": "deck.a.hotcue_delete.4",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 11,
+   "action": "deck.a.hotcue_delete.4",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 4,
+   "action": "deck.a.hotcue.5",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 8,
+   "data1": 4,
+   "action": "deck.a.hotcue_delete.5",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 12,
+   "action": "deck.a.hotcue_delete.5",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 5,
+   "action": "deck.a.hotcue.6",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 8,
+   "data1": 5,
+   "action": "deck.a.hotcue_delete.6",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 13,
+   "action": "deck.a.hotcue_delete.6",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 6,
+   "action": "deck.a.hotcue.7",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 8,
+   "data1": 6,
+   "action": "deck.a.hotcue_delete.7",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 14,
+   "action": "deck.a.hotcue_delete.7",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 7,
+   "action": "deck.a.hotcue.8",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 8,
+   "data1": 7,
+   "action": "deck.a.hotcue_delete.8",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 15,
+   "action": "deck.a.hotcue_delete.8",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 96,
+   "action": "deck.a.loop.0.25",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 97,
+   "action": "deck.a.loop.0.5",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 98,
+   "action": "deck.a.loop.1",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 99,
+   "action": "deck.a.loop.2",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 100,
+   "action": "deck.a.loop.4",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 101,
+   "action": "deck.a.loop.8",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 102,
+   "action": "deck.a.loop.16",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 103,
+   "action": "deck.a.loop.32",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 32,
+   "action": "deck.a.jump.-1",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 33,
+   "action": "deck.a.jump.1",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 34,
+   "action": "deck.a.jump.-2",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 35,
+   "action": "deck.a.jump.2",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 36,
+   "action": "deck.a.jump.-4",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 37,
+   "action": "deck.a.jump.4",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 38,
+   "action": "deck.a.jump.-8",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 7,
+   "data1": 39,
+   "action": "deck.a.jump.8",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 1,
+   "data1": 11,
+   "action": "deck.b.play",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 1,
+   "data1": 12,
+   "action": "deck.b.cue",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 1,
+   "data1": 72,
+   "action": "deck.b.start",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 1,
+   "data1": 88,
+   "action": "deck.b.sync",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 1,
+   "data1": 92,
+   "action": "deck.b.sync_lock",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 1,
+   "data1": 84,
+   "action": "deck.b.pfl",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 1,
+   "data1": 16,
+   "action": "deck.b.loop_in",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 1,
+   "data1": 17,
+   "action": "deck.b.loop_out",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 1,
+   "data1": 77,
+   "action": "deck.b.loop_toggle",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 1,
+   "data1": 81,
+   "action": "deck.b.loop_halve",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 1,
+   "data1": 83,
+   "action": "deck.b.loop_double",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 1,
+   "data1": 19,
+   "action": "deck.b.auto_loop_4",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 1,
+   "data1": 54,
+   "action": "deck.b.jog_touch",
+   "control": "button"
+  },
+  {
+   "kind": "cc",
+   "channel": 1,
+   "data1": 34,
+   "action": "deck.b.jog",
+   "control": "relative_offset",
+   "scale": 0.001388888888888889
+  },
+  {
+   "kind": "cc",
+   "channel": 1,
+   "data1": 33,
+   "action": "deck.b.jog",
+   "control": "relative_offset",
+   "scale": 0.001388888888888889
+  },
+  {
+   "kind": "cc",
+   "channel": 1,
+   "data1": 35,
+   "action": "deck.b.jog_search",
+   "control": "relative_offset",
+   "scale": 0.005555555555555556
+  },
+  {
+   "kind": "cc",
+   "channel": 1,
+   "data1": 0,
+   "action": "deck.b.pitch",
+   "control": "absolute",
+   "msb14": true,
+   "invert": true
+  },
+  {
+   "kind": "cc",
+   "channel": 1,
+   "data1": 19,
+   "action": "deck.b.volume",
+   "control": "absolute",
+   "msb14": true
+  },
+  {
+   "kind": "cc",
+   "channel": 1,
+   "data1": 4,
+   "action": "deck.b.gain",
+   "control": "absolute",
+   "msb14": true
+  },
+  {
+   "kind": "cc",
+   "channel": 1,
+   "data1": 7,
+   "action": "deck.b.eq_high",
+   "control": "absolute",
+   "msb14": true
+  },
+  {
+   "kind": "cc",
+   "channel": 1,
+   "data1": 11,
+   "action": "deck.b.eq_mid",
+   "control": "absolute",
+   "msb14": true
+  },
+  {
+   "kind": "cc",
+   "channel": 1,
+   "data1": 15,
+   "action": "deck.b.eq_low",
+   "control": "absolute",
+   "msb14": true
+  },
+  {
+   "kind": "cc",
+   "channel": 6,
+   "data1": 24,
+   "action": "deck.b.filter",
+   "control": "absolute",
+   "msb14": true
+  },
+  {
+   "kind": "note",
+   "channel": 6,
+   "data1": 71,
+   "action": "deck.b.load",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 0,
+   "action": "deck.b.hotcue.1",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 10,
+   "data1": 0,
+   "action": "deck.b.hotcue_delete.1",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 8,
+   "action": "deck.b.hotcue_delete.1",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 1,
+   "action": "deck.b.hotcue.2",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 10,
+   "data1": 1,
+   "action": "deck.b.hotcue_delete.2",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 9,
+   "action": "deck.b.hotcue_delete.2",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 2,
+   "action": "deck.b.hotcue.3",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 10,
+   "data1": 2,
+   "action": "deck.b.hotcue_delete.3",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 10,
+   "action": "deck.b.hotcue_delete.3",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 3,
+   "action": "deck.b.hotcue.4",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 10,
+   "data1": 3,
+   "action": "deck.b.hotcue_delete.4",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 11,
+   "action": "deck.b.hotcue_delete.4",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 4,
+   "action": "deck.b.hotcue.5",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 10,
+   "data1": 4,
+   "action": "deck.b.hotcue_delete.5",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 12,
+   "action": "deck.b.hotcue_delete.5",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 5,
+   "action": "deck.b.hotcue.6",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 10,
+   "data1": 5,
+   "action": "deck.b.hotcue_delete.6",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 13,
+   "action": "deck.b.hotcue_delete.6",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 6,
+   "action": "deck.b.hotcue.7",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 10,
+   "data1": 6,
+   "action": "deck.b.hotcue_delete.7",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 14,
+   "action": "deck.b.hotcue_delete.7",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 7,
+   "action": "deck.b.hotcue.8",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 10,
+   "data1": 7,
+   "action": "deck.b.hotcue_delete.8",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 15,
+   "action": "deck.b.hotcue_delete.8",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 96,
+   "action": "deck.b.loop.0.25",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 97,
+   "action": "deck.b.loop.0.5",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 98,
+   "action": "deck.b.loop.1",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 99,
+   "action": "deck.b.loop.2",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 100,
+   "action": "deck.b.loop.4",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 101,
+   "action": "deck.b.loop.8",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 102,
+   "action": "deck.b.loop.16",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 103,
+   "action": "deck.b.loop.32",
+   "control": "button",
+   "led": true
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 32,
+   "action": "deck.b.jump.-1",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 33,
+   "action": "deck.b.jump.1",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 34,
+   "action": "deck.b.jump.-2",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 35,
+   "action": "deck.b.jump.2",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 36,
+   "action": "deck.b.jump.-4",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 37,
+   "action": "deck.b.jump.4",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 38,
+   "action": "deck.b.jump.-8",
+   "control": "button"
+  },
+  {
+   "kind": "note",
+   "channel": 9,
+   "data1": 39,
+   "action": "deck.b.jump.8",
+   "control": "button"
+  },
+  {
+   "kind": "cc",
+   "channel": 6,
+   "data1": 31,
+   "action": "mixer.crossfader",
+   "control": "absolute",
+   "msb14": true
+  },
+  {
+   "kind": "cc",
+   "channel": 6,
+   "data1": 64,
+   "action": "browser.scroll",
+   "control": "relative_twos"
+  },
+  {
+   "kind": "note",
+   "channel": 6,
+   "data1": 65,
+   "action": "browser.load_focused",
+   "control": "button"
+  }
+ ],
+ "note": "Commandes principales identiques \u00e0 la DDJ-400 (m\u00eame table MIDI pour lecture, jogs, mixer, pads)."
+}

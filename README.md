@@ -47,7 +47,7 @@ Documentation :
 - **Analyse** : BPM (précision < 0,05 BPM sur les tests), grille rythmique (< 1 ms), tonalité + Camelot + Open Key, transitoires, loudness, waveform 3 bandes mise en cache. Corrections manuelles conservant les valeurs détectées.
 - **Bibliothèque** : import dossier/fichiers/clé USB, tri multicritère, recherche, filtres (BPM, tonalité, Camelot, artiste, genre), recherche harmonique, playlists, favoris, historique, récents, fichiers manquants, explorateur, sauvegarde/restauration. Les fichiers ne sont jamais copiés ni supprimés.
 - **USB** : détection, espace libre, exploration, import, déconnexion sans plantage (lecture en cours poursuivie depuis la mémoire), morceaux marqués indisponibles, **restauration automatique des chemins** au retour (même si la lettre de lecteur change), éjection sécurisée.
-- **MIDI** : détection à chaud, profil intégré **Pioneer DDJ-400** (activé au branchement, voyants compris), mapping personnalisable, apprentissage (MIDI learn), profils sauvegardés. Fonctionne aussi sur le site (Edge/Chrome, Web MIDI).
+- **MIDI** : détection à chaud, profils intégrés **Pioneer DDJ-400 / DDJ-FLX4** (activés au branchement, voyants compris), assistant « Configurer ma platine » pour tout contrôleur MIDI, import des mappings Mixxx, mapping personnalisable, apprentissage (MIDI learn), profils sauvegardés. Fonctionne aussi sur le site (Edge/Chrome, Web MIDI).
 - **Raccourcis clavier** configurables avec détection des conflits.
 - **Paramètres** : audio (API, périphérique, fréquence, buffer, canaux master/casque, son test), interface (thème, luminosité, tailles, couleurs, disposition), bibliothèque, contrôleurs, général (langue FR/EN, démarrage, sauvegarde, historique).
 

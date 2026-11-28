@@ -64,6 +64,7 @@ await test('son envoyé vers la carte son de la DDJ-400 (casque sur 3/4)', async
   await p.waitForFunction(() => window.__sink === 'ddj-id', null, { timeout: 5000 });
   const a = await p.evaluate(() => window.__nexusWeb.request('audio.status'));
   assert(a.info.cue_available && a.info.channels === 4, JSON.stringify(a.info));
+  await p.waitForFunction(() => document.querySelector('[data-testid=engine-state]')?.textContent.includes('DDJ-400'), null, { timeout: 3000 });
 });
 
 await test('démo chargée (bouton LOAD de la platine B)', async () => {
@@ -152,6 +153,71 @@ await test('paramètres : profil intégré listé', async () => {
 });
 
 await p.screenshot({ path: `${out}/web-ddj400.png` });
+
+await test('bouton « Installer l’application » toujours visible + mode d’emploi', async () => {
+  await p.waitForSelector('[data-testid=install-app]', { timeout: 3000 });
+  await p.click('[data-testid=install-app]');
+  await p.waitForSelector('[data-testid=install-help]', { timeout: 3000 });
+  await p.screenshot({ path: `${out}/web-install-help.png` });
+  await p.click('[data-testid=install-app]');
+});
+
+await test('assistant « Configurer ma platine » (contrôleur quelconque)', async () => {
+  await p.click('[data-testid=open-settings]');
+  await p.click('[data-testid=tab-controllers]');
+  await p.click('[data-testid=midi-wizard-open]');
+  await p.waitForSelector('[data-testid=midi-wizard]');
+  await wait(200);
+  const label0 = await p.textContent('[data-testid=wizard-step]');
+  assert(/PLAY/.test(label0), label0);
+  await midi([0x93, 0x30, 0x7f]); // PLAY A of an unknown controller: ch4 note 0x30
+  await midi([0x93, 0x30, 0x00]);
+  await p.waitForFunction(() => /CUE/.test(document.querySelector('[data-testid=wizard-step]')?.textContent || ''), null, { timeout: 3000 });
+  await midi([0x93, 0x31, 0x7f]); // CUE A
+  await p.waitForFunction(() => /SYNC/.test(document.querySelector('[data-testid=wizard-step]')?.textContent || ''), null, { timeout: 3000 });
+  await p.click('[data-testid=wizard-skip]'); // no sync button
+  await p.click('[data-testid=wizard-skip]'); // no touch jog
+  await midi([0xb3, 0x10, 0x41]); // jog: centered-64 encoder
+  await midi([0xb3, 0x10, 0x42]);
+  await p.waitForFunction(() => /TEMPO/.test(document.querySelector('[data-testid=wizard-step]')?.textContent || ''), null, { timeout: 3000 });
+  await midi([0xb3, 0x11, 0x30]);
+  await midi([0xb3, 0x11, 0x38]);
+  await p.waitForFunction(() => /VOLUME/.test(document.querySelector('[data-testid=wizard-step]')?.textContent || ''), null, { timeout: 3000 });
+  await p.screenshot({ path: `${out}/web-midi-wizard.png` });
+  await p.click('text=Terminer maintenant');
+  await p.click('[data-testid=wizard-save]');
+  await wait(300);
+  const map = await p.evaluate(() => window.__nexusWeb.request('midi.get_mapping'));
+  const play = map.find((e) => e.action === 'deck.a.play');
+  const jog = map.find((e) => e.action === 'deck.a.jog');
+  const tempo = map.find((e) => e.action === 'deck.a.pitch');
+  assert(play && play.channel === 3 && play.data1 === 0x30 && play.kind === 'note', JSON.stringify(play));
+  assert(jog && jog.control === 'relative_offset' && tempo && tempo.control === 'absolute', JSON.stringify([jog, tempo]));
+  const before = (await st()).decks[0].playing;
+  await midi([0x93, 0x30, 0x7f]);
+  await midi([0x93, 0x30, 0x00]);
+  await wait(400);
+  assert((await st()).decks[0].playing !== before, 'PLAY appris pilote la platine');
+  const profs = await p.evaluate(() => window.__nexusWeb.request('midi.profiles'));
+  assert(profs.some((x) => x.device_match === 'DDJ-400'), 'profil enregistré pour le port');
+});
+
+await test('import d’un mapping Mixxx (.midi.xml)', async () => {
+  const xml = `<?xml version="1.0"?><MixxxControllerPreset><info><name>Test Mixxx</name></info><controller id="T"><controls>
+<control><group>[Channel2]</group><key>play</key><status>0x92</status><midino>0x05</midino><options><normal/></options></control>
+<control><group>[Master]</group><key>crossfader</key><status>0xB2</status><midino>0x08</midino><options><normal/></options></control>
+</controls></controller></MixxxControllerPreset>`;
+  const fs = await import('node:fs');
+  const f = `${out}/test.midi.xml`;
+  fs.writeFileSync(f, xml);
+  await p.setInputFiles('[data-testid=mixxx-file]', f);
+  await wait(400);
+  const map = await p.evaluate(() => window.__nexusWeb.request('midi.get_mapping'));
+  assert(map.length === 2 && map.some((e) => e.action === 'deck.b.play' && e.channel === 2 && e.data1 === 5), JSON.stringify(map));
+  await midi([0xb2, 0x08, 0x00]);
+  await wait(300);
+  assert((await st()).mixer.crossfader < 0.01, 'crossfader importé');
+});
 await test('aucune erreur JavaScript', async () => assert(errs.length === 0, errs.join(' | ')));
 await b.close();
 const ok = results.filter(Boolean).length;

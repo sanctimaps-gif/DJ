@@ -728,6 +728,7 @@ export class WebBridge implements NexusBridge {
     this.node?.port.postMessage({ t: 'cue_out', on: this.sink.cue });
     this.settings['web.sink'] = id ? { id, label, manual: mode === 'manual' || (mode === 'restore' && !!prev?.manual) } : mode === 'manual' ? { id: '', label: '', manual: true } : undefined;
     this.saveKv('settings');
+    if (this.readyInfo) this.readyInfo.audio = this.audioInfo();
     this.emit('audio.changed', { info: this.audioInfo() });
   }
 

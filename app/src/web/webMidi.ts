@@ -3,6 +3,7 @@
 // controller/handlers.rs), built-in Pioneer DDJ-400 profile, 14-bit faders,
 // jog scaling and LED feedback on the controller.
 import ddj400 from '../../../engine/crates/engine/profiles/pioneer-ddj-400.json';
+import flx4 from '../../../engine/crates/engine/profiles/pioneer-ddj-flx4.json';
 import { knobToEq } from '../lib/format';
 
 export interface MapEntry {
@@ -33,7 +34,8 @@ export const ACTIONS: string[] = [
   'mixer.crossfader', 'mixer.master', 'mixer.cue_mix', 'mixer.headphone', 'browser.scroll', 'browser.up', 'browser.down', 'browser.load_focused',
 ];
 
-export const BUILTIN = [ddj400 as { name: string; device_match: string; mapping: MapEntry[] }];
+type Profile = { name: string; device_match: string; mapping: MapEntry[] };
+export const BUILTIN = [ddj400 as Profile, flx4 as Profile];
 
 type Req = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
 type Emit = (name: string, data: unknown) => void;

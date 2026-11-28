@@ -215,6 +215,9 @@ export interface MappingEntry {
   action: string;
   control: 'button' | 'absolute' | 'relative_twos' | 'relative_offset';
   invert?: boolean;
+  scale?: number;
+  msb14?: boolean;
+  led?: boolean;
 }
 
 export interface MidiMessage {

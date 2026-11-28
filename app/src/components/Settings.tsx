@@ -5,6 +5,7 @@ import { fmtBytes } from '../lib/format';
 import { ACTIONS, comboFromEvent, findConflicts, RESERVED, DEFAULT_SHORTCUTS } from '../lib/shortcuts';
 import type { AudioConfig, DeviceInfo, MappingEntry, MidiMessage } from '../lib/types';
 import { useEngine } from '../store/engine';
+import { ControllerWizard, MixxxImportButton } from './ControllerSetup';
 import { useLibrary } from '../store/library';
 import { DEFAULT_PREFS, useUi } from '../store/ui';
 
@@ -289,6 +290,7 @@ function ControllersTab() {
   const [profileName, setProfileName] = useState('Mon contrôleur');
   const [capture, setCapture] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
+  const [wizard, setWizard] = useState(false);
 
   useEffect(() => {
     void call<MappingEntry[]>('midi.get_mapping').then(setMapping).catch(() => {});
@@ -342,6 +344,12 @@ function ControllersTab() {
       <div>
         <h4 className="label mb-1">Contrôleurs MIDI</h4>
         <div className="mb-2 text-[12px] text-ink-300">{ports.length ? `Connectés : ${ports.join(', ')}` : 'Aucun contrôleur MIDI détecté (branchement à chaud pris en charge).'}</div>
+        <div className="mb-2 flex flex-wrap items-center gap-1 rounded-md border border-turq/40 bg-turq/5 p-2">
+          <button className="btn on" style={{ ['--accent' as any]: 'var(--color-turq)' }} onClick={() => setWizard(true)} data-testid="midi-wizard-open">🎛 Configurer ma platine (tout modèle)</button>
+          <MixxxImportButton onDone={setMapping} />
+          <span className="w-full text-[10.5px] text-ink-400">Toute platine MIDI fonctionne : l’assistant vous demande de bouger chaque commande, puis le profil se recharge tout seul au branchement. Pioneer DDJ-400 / DDJ-FLX4 : profil intégré automatique.</span>
+        </div>
+        {wizard && <ControllerWizard onClose={() => setWizard(false)} onDone={setMapping} />}
         <div className="mb-2 flex flex-wrap items-center gap-1">
           <select className="input min-w-[200px]" value={learnAction ?? ''} onChange={(e) => setLearnAction(e.target.value || null)} data-testid="midi-learn-action">
             <option value="">— Apprendre : choisir une action —</option>
@@ -375,7 +383,7 @@ function ControllersTab() {
             {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </div>
-        <p className="mt-2 text-[10.5px] text-ink-400">Profil intégré : Pioneer DDJ-400 (activé automatiquement au branchement, voyants compris). Autres contrôleurs : apprentissage MIDI ci-dessus (voir docs/MIDI.md).{bridge.platform === 'web' ? ' Version web : Edge ou Chrome requis (Web MIDI), autorisez l’accès MIDI quand le navigateur le demande.' : ''}</p>
+        <p className="mt-2 text-[10.5px] text-ink-400">Profils intégrés : Pioneer DDJ-400 et DDJ-FLX4 (activés automatiquement au branchement, voyants compris). Autres contrôleurs : apprentissage MIDI ci-dessus (voir docs/MIDI.md).{bridge.platform === 'web' ? ' Version web : Edge ou Chrome requis (Web MIDI), autorisez l’accès MIDI quand le navigateur le demande.' : ''}</p>
       </div>
       <div>
         <div className="mb-1 flex items-center gap-2">

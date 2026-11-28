@@ -18,6 +18,8 @@ function scheduleRefresh(ms = 400) {
   }, ms);
 }
 
+let audioVersion = 0;
+
 export async function initialSync() {
   const lib = useLibrary.getState();
   try {
@@ -31,8 +33,10 @@ export async function initialSync() {
     /* engine not ready */
   }
   try {
+    const v0 = audioVersion;
     const a = await call<any>('audio.status');
-    useEngine.setState({ audio: a.info });
+    // Ignore if the output changed meanwhile (e.g. controller sound card picked automatically).
+    if (v0 === audioVersion) useEngine.setState({ audio: a.info });
     const v = await call<VolumeInfo[]>('volumes.list');
     lib.setVolumes(v);
   } catch {
@@ -119,6 +123,7 @@ export function wire() {
       case 'midi.devices':
         useEngine.setState({ midiPorts: data.connected });
         for (const p of data.added ?? []) ui().toast('info', `Contrôleur MIDI connecté : ${p}`);
+        if (data.added?.length) void applySavedProfile(data.added);
         for (const p of data.removed ?? []) ui().toast('warning', `Contrôleur MIDI déconnecté : ${p}`);
         break;
       case 'midi.profile':
@@ -128,6 +133,7 @@ export function wire() {
         ui().toast(data.level, data.text, 9000);
         break;
       case 'audio.changed':
+        audioVersion++;
         useEngine.setState({ audio: data.info });
         break;
       case 'midi.action':
@@ -173,6 +179,23 @@ export function pushMixerState() {
   fire('mixer.set', { param: 'cue_mix', value: m.cueMix });
   fire('mixer.set', { param: 'headphone', value: m.headphone });
   fire('mixer.set', { param: 'split_cue', value: m.splitCue });
+}
+
+/** A personal profile saved for this controller (assistant / import) is reloaded when it is plugged in. */
+async function applySavedProfile(ports: string[]) {
+  try {
+    const profiles = (await call<any[]>('midi.profiles')) ?? [];
+    for (const port of ports) {
+      const p = profiles.filter((x) => x.device_match && port.toLowerCase().includes(String(x.device_match).toLowerCase())).pop();
+      if (p) {
+        await call('midi.set_mapping', { mapping: p.mapping });
+        useUi.getState().toast('success', `Profil « ${p.name} » chargé pour ${port}.`, 5000);
+        return;
+      }
+    }
+  } catch {
+    /* no profiles */
+  }
 }
 
 function moveSelection(delta: number) {
