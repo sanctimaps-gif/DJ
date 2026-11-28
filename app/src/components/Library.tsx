@@ -2,7 +2,7 @@
 // missing, playlists, folders/explorer, USB volumes), search, filters,
 // harmonic suggestions, virtualized multi-sort track table, context menu.
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { call, fire, isWeb } from '../lib/engine';
+import { bridge, call, fire, isWeb } from '../lib/engine';
 import { fmtBpm, fmtBytes, fmtTime } from '../lib/format';
 import { camelotColor, compatibility, compatibleKeys } from '../lib/harmonic';
 import { useT } from '../lib/i18n';
@@ -85,7 +85,7 @@ const Sidebar = memo(function Sidebar() {
     setName('');
   };
   const del = async (id: number, n: string) => {
-    if (!(await window.nexus?.confirm(`Supprimer la playlist « ${n} » ?`, 'Les morceaux restent dans la bibliothèque.') ?? confirm(`Supprimer ${n} ?`))) return;
+    if (!(await bridge.confirm(`Supprimer la playlist « ${n} » ?`, 'Les morceaux restent dans la bibliothèque.'))) return;
     await call('playlist.delete', { id });
     await loadPlaylists();
     if (source.type === 'playlist' && source.id === id) setSource({ type: 'collection' });
@@ -153,7 +153,7 @@ const Sidebar = memo(function Sidebar() {
           🗀 {f.split(/[\\/]/).filter(Boolean).pop() ?? f}
         </SideItem>
       ))}
-      {!isWeb && <SideItem active={view === 'explorer'} onClick={async () => browse(explorer.path || (await window.nexus?.paths())?.music || '/')} testId="src-explorer">⌕ {t('explorer')}</SideItem>}
+      {!isWeb && <SideItem active={view === 'explorer'} onClick={async () => browse(explorer.path || (await bridge.paths())?.music || '/')} testId="src-explorer">⌕ {t('explorer')}</SideItem>}
 
       {isWeb && <span className="label mt-2 px-2 normal-case !tracking-normal text-ink-400">Les morceaux importés sont copiés dans l’application (stockage du navigateur, rien n’est envoyé en ligne) : ils restent disponibles quand vous retirez la clé USB.</span>}
       {!isWeb && <>
@@ -317,7 +317,7 @@ function ContextMenu({ menu, onClose, onEdit }: { menu: Menu; onClose(): void; o
       {item(menu.row.favorite ? 'Retirer des favoris' : 'Ajouter aux favoris', async () => { await call('library.favorite', { ids: menu.ids, on: !menu.row.favorite }); refresh(); }, 'ctx-fav')}
       {item('Éditer BPM / tonalité / infos…', () => onEdit(menu.row), 'ctx-edit')}
       {item('Analyser à nouveau', async () => { await call('library.analyze', { ids: menu.ids, force: true }); toast('info', 'Analyse programmée.'); })}
-      {!isWeb && item('Afficher dans le dossier', () => window.nexus?.showItem(menu.row.path))}
+      {!isWeb && item('Afficher dans le dossier', () => bridge.showItem(menu.row.path))}
       {!isWeb && item('Copier dans l’application (reste dispo sans la clé)', async () => {
         try {
           const r = await call<any>('library.copy_to_app', { ids: menu.ids });
@@ -336,7 +336,7 @@ function ContextMenu({ menu, onClose, onEdit }: { menu: Menu; onClose(): void; o
         refresh();
       })}
       {item('Retirer de la bibliothèque (fichier conservé)', async () => {
-        if (await window.nexus?.confirm(`Retirer ${menu.ids.length} morceau(x) de la bibliothèque ?`, 'Les fichiers audio ne sont PAS supprimés du disque.')) {
+        if (await bridge.confirm(`Retirer ${menu.ids.length} morceau(x) de la bibliothèque ?`, 'Les fichiers audio ne sont PAS supprimés du disque.')) {
           await call('library.remove', { ids: menu.ids });
           refresh();
         }
@@ -590,7 +590,7 @@ function Explorer() {
 export const Library = memo(function Library() {
   const view = useLibrary((s) => s.view);
   return (
-    <div className="panel flex min-h-[380px] flex-1 overflow-hidden" data-testid="library">
+    <div className="panel flex min-h-[150px] flex-1 overflow-hidden" data-testid="library">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         {view === 'tracks' ? (

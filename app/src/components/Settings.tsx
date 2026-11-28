@@ -1,6 +1,6 @@
 // Settings: Audio, Interface, Library, Controllers (MIDI + keyboard), General.
 import { useEffect, useMemo, useState } from 'react';
-import { call, fire } from '../lib/engine';
+import { bridge, call, fire } from '../lib/engine';
 import { fmtBytes } from '../lib/format';
 import { ACTIONS, comboFromEvent, findConflicts, RESERVED, DEFAULT_SHORTCUTS } from '../lib/shortcuts';
 import type { AudioConfig, DeviceInfo, MappingEntry, MidiMessage } from '../lib/types';
@@ -209,7 +209,7 @@ function LibraryTab() {
             </div>
           ))}
           <div className="flex gap-1">
-            <button className="btn" onClick={async () => { const p = await window.nexus?.openFolder(); if (p) { await call('library.add_folder', { path: p, analyze: prefs.autoAnalyze }); void loadFolders(); toast('success', 'Dossier ajouté.'); } }}>＋ Ajouter un dossier</button>
+            <button className="btn" onClick={async () => { const p = await bridge.openFolder(); if (p) { await call('library.add_folder', { path: p, analyze: prefs.autoAnalyze }); void loadFolders(); toast('success', 'Dossier ajouté.'); } }}>＋ Ajouter un dossier</button>
             <button className="btn" onClick={() => fire('library.refresh', { analyze: prefs.autoAnalyze })}>⟳ Actualiser la bibliothèque</button>
           </div>
         </div>
@@ -228,7 +228,7 @@ function LibraryTab() {
       </Row>
       <Row label="Fichiers manquants">
         <button className="btn" onClick={async () => { const r = await call<any>('library.check_missing'); toast('info', `${r.missing} manquant(s), ${r.restored} retrouvé(s).`); }}>Vérifier</button>
-        <button className="btn" onClick={async () => { const p = await window.nexus?.openFolder('Où chercher les fichiers déplacés ?'); if (p) { const r = await call<any>('library.relocate', { root: p }); toast('success', `${r.relocated} fichier(s) relocalisé(s).`); } }}>Rechercher les fichiers déplacés…</button>
+        <button className="btn" onClick={async () => { const p = await bridge.openFolder('Où chercher les fichiers déplacés ?'); if (p) { const r = await call<any>('library.relocate', { root: p }); toast('success', `${r.relocated} fichier(s) relocalisé(s).`); } }}>Rechercher les fichiers déplacés…</button>
       </Row>
       <Row label="Clés USB" hint="« Identifier » écrit un petit fichier .nexusdj-volume à la racine pour reconnaître la clé à coup sûr. Aucun fichier n’est jamais supprimé.">
         <div className="flex w-full flex-col gap-1">
@@ -285,7 +285,7 @@ function ControllersTab() {
   useEffect(() => {
     if (!learnAction) return;
     fire('midi.learn', { on: true });
-    const off = window.nexus?.onEvent((name, data) => {
+    const off = bridge.onEvent((name, data) => {
       if (name !== 'midi.message') return;
       const m: MidiMessage = data.message;
       if (m.kind === 'note_off') return;
@@ -404,15 +404,15 @@ function GeneralTab() {
         <label className="flex items-center gap-1 text-[12px]"><input type="checkbox" checked={prefs.restoreSession} onChange={(e) => setPrefs({ restoreSession: e.target.checked })} /> Restaurer la dernière session</label>
       </Row>
       <Row label="Sauvegarde" hint="Une sauvegarde automatique quotidienne est conservée (7 dernières).">
-        <button className="btn" onClick={async () => { const p = await window.nexus?.saveBackup(); if (p) { await call('library.backup', { path: p }); toast('success', `Bibliothèque sauvegardée : ${p}`); } }} data-testid="backup">Sauvegarder maintenant…</button>
-        <button className="btn" onClick={async () => { const p = await window.nexus?.openBackup(); if (!p) return; if (!(await window.nexus?.confirm('Restaurer cette sauvegarde ?', 'La bibliothèque actuelle sera remplacée (une copie de sécurité est faite automatiquement).'))) return; try { await call('library.restore', { path: p }); toast('success', 'Bibliothèque restaurée.'); void useLibrary.getState().refresh(); void useLibrary.getState().loadPlaylists(); } catch (e: any) { toast('error', e?.message ?? String(e)); } }}>Restaurer…</button>
+        <button className="btn" onClick={async () => { const p = await bridge.saveBackup(); if (p) { await call('library.backup', { path: p }); toast('success', `Bibliothèque sauvegardée : ${p}`); } }} data-testid="backup">Sauvegarder maintenant…</button>
+        <button className="btn" onClick={async () => { const p = await bridge.openBackup(); if (!p) return; if (!(await bridge.confirm('Restaurer cette sauvegarde ?', 'La bibliothèque actuelle sera remplacée (une copie de sécurité est faite automatiquement).'))) return; try { await call('library.restore', { path: p }); toast('success', 'Bibliothèque restaurée.'); void useLibrary.getState().refresh(); void useLibrary.getState().loadPlaylists(); } catch (e: any) { toast('error', e?.message ?? String(e)); } }}>Restaurer…</button>
         <label className="flex items-center gap-1 text-[12px]"><input type="checkbox" checked={auto} onChange={(e) => { setAuto(e.target.checked); fire('settings.set', { key: 'general.auto_backup', value: e.target.checked }); }} /> Sauvegarde automatique</label>
       </Row>
       <Row label="Historique">
-        <button className="btn" onClick={async () => { if (await window.nexus?.confirm('Effacer tout l’historique de lecture ?')) { await call('library.history_clear'); toast('success', 'Historique effacé.'); } }}>Effacer l’historique</button>
+        <button className="btn" onClick={async () => { if (await bridge.confirm('Effacer tout l’historique de lecture ?')) { await call('library.history_clear'); toast('success', 'Historique effacé.'); } }}>Effacer l’historique</button>
       </Row>
       <Row label="Journaux">
-        <button className="btn" onClick={() => window.nexus?.openLogs()}>Ouvrir le dossier des journaux</button>
+        <button className="btn" onClick={() => bridge.openLogs()}>Ouvrir le dossier des journaux</button>
       </Row>
     </div>
   );

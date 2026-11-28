@@ -1138,6 +1138,31 @@ export class WebBridge implements NexusBridge {
     this.tokens.set(t, files);
     return t;
   }
+  /** Files / whole folders dropped from the OS (recursive). Returns an import token. */
+  async tokenForDrop(dt: DataTransfer): Promise<string | null> {
+    const entries = Array.from(dt.items ?? [])
+      .map((i) => (i as any).webkitGetAsEntry?.())
+      .filter(Boolean);
+    const files: File[] = [];
+    const walk = async (entry: any): Promise<void> => {
+      if (entry.isFile) {
+        files.push(await new Promise<File>((res, rej) => entry.file(res, rej)));
+      } else if (entry.isDirectory) {
+        const reader = entry.createReader();
+        for (;;) {
+          const batch: any[] = await new Promise((res, rej) => reader.readEntries(res, rej));
+          if (!batch.length) break;
+          for (const e of batch) await walk(e);
+        }
+      }
+    };
+    if (entries.length) for (const e of entries) await walk(e);
+    else files.push(...Array.from(dt.files ?? []));
+    if (!files.length) return null;
+    const dir = entries.find((e: any) => e.isDirectory)?.name;
+    return this.token(dir ? `dir:${dir}` : 'files', files);
+  }
+
   async openFolder() {
     const files = await pickFiles({ directory: 'webkitdirectory' in HTMLInputElement.prototype && !/iPhone|iPad|Android/i.test(navigator.userAgent) });
     if (!files.length) return null;

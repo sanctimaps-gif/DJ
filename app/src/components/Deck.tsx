@@ -11,6 +11,7 @@ import { JogWheel } from './JogWheel';
 import { Overview } from './Waveforms';
 import { VerticalFader } from './controls';
 import { FxUnit } from './Fx';
+import { useDense } from '../lib/useViewport';
 
 const deckName = (d: number) => (d === 0 ? 'A' : 'B');
 const useDeckColor = (d: number) => useUi((s) => (d === 0 ? s.prefs.deckColorA : s.prefs.deckColorB));
@@ -61,6 +62,7 @@ export const DeckHeader = memo(function DeckHeader({ deck }: { deck: number }) {
   const other = useEngine((s) => s.decks[1 - deck].track?.camelot ?? '');
   const color = useDeckColor(deck);
   const [drag, setDrag] = useState(false);
+  const dense = useDense();
   const t = meta.track;
   const cam = t?.camelot ?? '';
   const compat = cam && other ? compatibility(other, cam) : 'none';
@@ -68,7 +70,7 @@ export const DeckHeader = memo(function DeckHeader({ deck }: { deck: number }) {
 
   return (
     <div
-      className={`panel flex min-w-0 flex-1 flex-col gap-1.5 p-2 ${drag ? 'ring-2' : ''}`}
+      className={`panel flex min-w-0 flex-1 flex-col ${dense ? 'gap-1 p-1.5' : 'gap-1.5 p-2'} ${drag ? 'ring-2' : ''}`}
       style={{ ['--tw-ring-color' as any]: color }}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('application/x-nexus-track')) {
@@ -111,7 +113,7 @@ export const DeckHeader = memo(function DeckHeader({ deck }: { deck: number }) {
         </div>
         <TimeDisplay deck={deck} />
       </div>
-      <Overview deck={deck} />
+      <Overview deck={deck} height={dense ? 18 : 34} />
     </div>
   );
 });
@@ -120,7 +122,7 @@ const NO_CUES: (number | null)[] = [];
 const LOOP_SIZES = [0.25, 0.5, 1, 2, 4, 8, 16, 32];
 const beatLabel = (b: number) => (b < 1 ? `1/${1 / b}` : String(b));
 
-function Transport({ deck, color }: { deck: number; color: string }) {
+function Transport({ deck, color, dense }: { deck: number; color: string; dense?: boolean }) {
   const playing = useEngine((s) => s.status?.decks[deck]?.playing ?? false);
   const loaded = useEngine((s) => s.status?.decks[deck]?.loaded ?? false);
   const syncLock = useEngine((s) => s.status?.decks[deck]?.sync_lock ?? false);
@@ -129,9 +131,9 @@ function Transport({ deck, color }: { deck: number; color: string }) {
     return !!d && !d.playing && Math.abs(d.position - d.cue_point) < 0.01;
   });
   return (
-    <div className="flex flex-col gap-1.5" style={{ ['--accent' as any]: color }}>
+    <div className={`flex flex-col ${dense ? 'gap-1' : 'gap-1.5'}`} style={{ ['--accent' as any]: color }}>
       <button
-        className={`btn !h-12 !w-[70px] !text-[13px] ${cueLit ? 'on' : ''}`}
+        className={`btn ${dense ? '!h-9 !w-[62px]' : '!h-12 !w-[70px]'} !text-[13px] ${cueLit ? 'on' : ''}`}
         style={{ ['--accent' as any]: '#f59e0b' }}
         onPointerDown={(e) => {
           (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -143,25 +145,25 @@ function Transport({ deck, color }: { deck: number; color: string }) {
       >
         CUE
       </button>
-      <button className={`btn !h-12 !w-[70px] !text-[13px] ${playing ? 'on pulse' : ''}`} style={{ ['--accent' as any]: '#22c55e' }} onClick={() => togglePlay(deck)} disabled={!loaded} data-testid={`play-${deck}`}>
+      <button className={`btn ${dense ? '!h-9 !w-[62px]' : '!h-12 !w-[70px]'} !text-[13px] ${playing ? 'on pulse' : ''}`} style={{ ['--accent' as any]: '#22c55e' }} onClick={() => togglePlay(deck)} disabled={!loaded} data-testid={`play-${deck}`}>
         {playing ? '❚❚' : '▶'}
       </button>
       <div className="flex gap-1">
-        <button className="btn !h-8 flex-1 !px-1" onClick={() => sync(deck)} disabled={!loaded} title="Synchroniser tempo et phase sur l'autre platine" data-testid={`sync-${deck}`}>
+        <button className={`btn ${dense ? '!h-7' : '!h-8'} flex-1 !px-1`} onClick={() => sync(deck)} disabled={!loaded} title="Synchroniser tempo et phase sur l'autre platine" data-testid={`sync-${deck}`}>
           SYNC
         </button>
-        <button className={`btn !h-8 !w-7 !px-0 ${syncLock ? 'on' : ''}`} onClick={() => fire('deck.sync_lock', { deck, on: !syncLock })} title="Sync permanent (suivi du tempo)">
+        <button className={`btn ${dense ? '!h-7' : '!h-8'} !w-7 !px-0 ${syncLock ? 'on' : ''}`} onClick={() => fire('deck.sync_lock', { deck, on: !syncLock })} title="Sync permanent (suivi du tempo)">
           ∞
         </button>
       </div>
-      <button className="btn !h-7" onClick={() => fire('deck.seek', { deck, pos: 0 })} disabled={!loaded} title="Revenir au début du morceau">
+      <button className={`btn ${dense ? '!h-6 !text-[9px]' : '!h-7'}`} onClick={() => fire('deck.seek', { deck, pos: 0 })} disabled={!loaded} title="Revenir au début du morceau">
         ⏮ Début
       </button>
     </div>
   );
 }
 
-function PitchSection({ deck, color }: { deck: number; color: string }) {
+function PitchSection({ deck, color, dense }: { deck: number; color: string; dense?: boolean }) {
   const pitch = useEngine((s) => s.status?.decks[deck]?.pitch ?? 0);
   const range = useEngine((s) => s.status?.decks[deck]?.pitch_range ?? 0.08);
   const keylock = useEngine((s) => s.status?.decks[deck]?.keylock ?? false);
@@ -175,14 +177,14 @@ function PitchSection({ deck, color }: { deck: number; color: string }) {
     <div className="flex gap-1.5" style={{ ['--accent' as any]: color }}>
       <div className="flex flex-col items-center gap-1">
         <span className="lcd text-[10px] text-ink-200" data-testid={`pitch-${deck}`}>{fmtPitch(pitch)}</span>
-        <VerticalFader value={v} center={0.5} height={170} width={30} color={color} onChange={(x) => fire('deck.pitch', { deck, pitch: (0.5 - x) * 2 * range })} testId={`pitch-fader-${deck}`} label="Pitch" />
-        <select className="input !h-6 !w-[58px] !px-1 !text-[10px]" value={range} onChange={(e) => fire('deck.pitch_range', { deck, range: Number(e.target.value) })} title="Plage du pitch">
+        <VerticalFader value={v} center={0.5} height={dense ? 96 : 170} width={30} color={color} onChange={(x) => fire('deck.pitch', { deck, pitch: (0.5 - x) * 2 * range })} testId={`pitch-fader-${deck}`} label="Pitch" />
+        <select className={`input !h-6 !w-[58px] !px-1 !text-[10px] ${dense ? '!h-5' : ''}`} value={range} onChange={(e) => fire('deck.pitch_range', { deck, range: Number(e.target.value) })} title="Plage du pitch">
           {[0.08, 0.16, 0.5].map((r) => (
             <option key={r} value={r}>±{r * 100}%</option>
           ))}
         </select>
       </div>
-      <div className="flex w-[58px] flex-col gap-1">
+      <div className={`flex w-[58px] flex-col ${dense ? 'gap-0.5 [&_.btn]:!h-[21px]' : 'gap-1'}`}>
         <button className={`btn !h-7 !px-1 ${keylock ? 'on' : ''}`} onClick={() => fire('deck.keylock', { deck, on: !keylock })} title="Key lock (master tempo) : tempo modifié sans changer la tonalité">
           KEY
         </button>
@@ -190,7 +192,7 @@ function PitchSection({ deck, color }: { deck: number; color: string }) {
           <button className="btn !h-6 flex-1 !px-0" onClick={() => fire('deck.key_shift', { deck, semitones: Math.max(-12, keyShift - 1) })} title="Tonalité −1 demi-ton">♭</button>
           <button className="btn !h-6 flex-1 !px-0" onClick={() => fire('deck.key_shift', { deck, semitones: Math.min(12, keyShift + 1) })} title="Tonalité +1 demi-ton">♯</button>
         </div>
-        <button className="btn !h-6 !px-0 !text-[9px]" onClick={() => fire('deck.key_shift', { deck, semitones: 0 })} disabled={!keyShift}>
+        <button className={`btn !h-6 !px-0 !text-[9px] ${dense ? 'hidden' : ''}`} onClick={() => fire('deck.key_shift', { deck, semitones: 0 })} disabled={!keyShift}>
           {keyShift ? `${keyShift > 0 ? '+' : ''}${keyShift} st` : 'KEY 0'}
         </button>
         <div className="flex gap-0.5">
@@ -207,7 +209,7 @@ function PitchSection({ deck, color }: { deck: number; color: string }) {
         <button className="btn !h-6 !px-0 !text-[9px]" onClick={() => fire('deck.jog_mode', { deck, mode: vinyl ? 'cdj' : 'vinyl' })} title="Mode jog : Vinyl (scratch) / CDJ (pitch bend)" data-testid={`jogmode-${deck}`}>
           {vinyl ? 'VINYL' : 'CDJ'}
         </button>
-        <button className="btn !h-6 !px-0 !text-[9px]" onClick={() => fire('deck.pitch', { deck, pitch: 0 })} title="Pitch à 0">
+        <button className={`btn !h-6 !px-0 !text-[9px] ${dense ? 'hidden' : ''}`} onClick={() => fire('deck.pitch', { deck, pitch: 0 })} title="Pitch à 0">
           ±0
         </button>
       </div>
@@ -215,7 +217,7 @@ function PitchSection({ deck, color }: { deck: number; color: string }) {
   );
 }
 
-function HotCues({ deck }: { deck: number }) {
+function HotCues({ deck, dense }: { deck: number; dense?: boolean }) {
   const cues = useEngine((s) => s.status?.decks[deck]?.hot_cues ?? NO_CUES);
   const meta = useEngine((s) => s.decks[deck].hotCues);
   const shift = useUi((s) => s.shift);
@@ -229,7 +231,7 @@ function HotCues({ deck }: { deck: number }) {
         return (
           <button
             key={i}
-            className="btn !h-9 !px-0 !text-[11px]"
+            className={`btn ${dense ? '!h-7' : '!h-9'} !px-0 !text-[11px]`}
             style={set ? { background: `linear-gradient(180deg, ${color}, color-mix(in srgb, ${color} 55%, black))`, color: '#fff', boxShadow: `0 0 10px -3px ${color}` } : {}}
             title={set ? `${m?.name || 'Hot cue ' + (i + 1)} — ${fmtTime(cues[i] ?? 0)} (Maj+clic : supprimer, clic droit : renommer)` : `Hot cue ${i + 1} (vide : clic pour poser)`}
             onPointerDown={(e) => {
@@ -284,7 +286,7 @@ function HotCueEditor({ deck, slot, onClose }: { deck: number; slot: number; onC
   );
 }
 
-function Loops({ deck, color }: { deck: number; color: string }) {
+function Loops({ deck, color, dense }: { deck: number; color: string; dense?: boolean }) {
   const s = useEngine((st) => st.status?.decks[deck]);
   const saved = useEngine((st) => st.decks[deck].loops);
   const [jump, setJump] = useState(4);
@@ -298,6 +300,23 @@ function Loops({ deck, color }: { deck: number; color: string }) {
       useUi.getState().toast('warning', e?.message ?? String(e));
     }
   };
+  if (dense)
+    return (
+      <div className="flex gap-0.5 [&_.btn]:!h-6 [&_.btn]:!px-0 [&_.btn]:!text-[9.5px]" style={{ ['--accent' as any]: 'var(--color-turq)' }}>
+        {[0.5, 1, 2, 4, 8, 16].map((b) => (
+          <button key={b} className={`btn flex-1 ${active && Math.abs(len - b) < 0.01 ? 'on' : ''}`} onClick={() => fire('deck.auto_loop', { deck, beats: b })} data-testid={`autoloop-${deck}-${b}`} title={`Boucle ${beatLabel(b)} temps`}>
+            {beatLabel(b)}
+          </button>
+        ))}
+        <button className={`btn flex-1 ${s && s.loop_in_pending >= 0 ? 'on' : ''}`} onClick={() => fire('deck.loop_in', { deck })}>IN</button>
+        <button className="btn flex-1" onClick={() => fire('deck.loop_out', { deck })}>OUT</button>
+        <button className={`btn flex-[1.6] ${active ? 'on' : ''}`} onClick={() => fire('deck.loop_toggle', { deck })} data-testid={`reloop-${deck}`}>{active ? 'EXIT' : 'RELOOP'}</button>
+        <button className="btn flex-1" onClick={() => fire('deck.loop_scale', { deck, factor: 0.5 })}>½</button>
+        <button className="btn flex-1" onClick={() => fire('deck.loop_scale', { deck, factor: 2 })}>×2</button>
+        <button className="btn flex-1" onClick={() => fire('deck.beat_jump', { deck, beats: -jump })} title="Beat jump arrière (4 temps)" data-testid={`jumpback-${deck}`} style={{ ['--accent' as any]: color }}>◀◀</button>
+        <button className="btn flex-1" onClick={() => fire('deck.beat_jump', { deck, beats: jump })} title="Beat jump avant (4 temps)" data-testid={`jumpfwd-${deck}`}>▶▶</button>
+      </div>
+    );
   return (
     <div className="flex flex-col gap-1" style={{ ['--accent' as any]: 'var(--color-turq)' }}>
       <div className="grid grid-cols-8 gap-1">
@@ -354,9 +373,48 @@ function Loops({ deck, color }: { deck: number; color: string }) {
   );
 }
 
+function FxPopover({ deck }: { deck: number }) {
+  const [open, setOpen] = useState(false);
+  const fx = useEngine((st) => st.fx[deck]);
+  const anyOn = fx.some((f) => f.on);
+  return (
+    <div className="relative">
+      <button className={`btn !h-6 w-full !text-[10px] ${anyOn ? 'on' : ''}`} style={{ ['--accent' as any]: 'var(--color-violet)' }} onClick={() => setOpen(!open)} data-testid={`fx-toggle-${deck}`}>
+        FX {open ? '▴' : '▾'}
+      </button>
+      {open && (
+        <div className={`panel absolute top-7 z-30 w-[330px] p-2 ${deck === 1 ? 'right-0' : 'left-0'}`}>
+          <FxUnit unit={deck} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export const DeckControls = memo(function DeckControls({ deck }: { deck: number }) {
   const color = useDeckColor(deck);
   const mirror = deck === 1;
+  const dense = useDense();
+  if (dense) {
+    return (
+      <div className="panel flex min-w-0 flex-1 flex-col gap-1 p-1.5" onPointerDown={() => useUi.setState({ focusedDeck: deck })} data-testid={`deck-${deck}`}>
+        <div className={`flex items-start justify-between gap-2 ${mirror ? 'flex-row-reverse' : ''}`}>
+          <div className="flex gap-1.5">
+            <Transport deck={deck} color={color} dense />
+            <PitchSection deck={deck} color={color} dense />
+          </div>
+          <div className="flex flex-col items-center gap-1">
+            <JogWheel deck={deck} size={116} />
+            <div className="w-[116px]">
+              <FxPopover deck={deck} />
+            </div>
+          </div>
+        </div>
+        <HotCues deck={deck} dense />
+        <Loops deck={deck} color={color} dense />
+      </div>
+    );
+  }
   const jog = (
     <div className="flex flex-col items-center justify-center">
       <JogWheel deck={deck} size={176} />

@@ -15,6 +15,7 @@ export interface NexusBridge {
   showItem(p: string): Promise<void>;
   paths(): Promise<{ userData: string; data: string; music: string; home: string }>;
   openLogs(): Promise<void>;
+  pathForFile?(f: File): string;
   platform: string;
 }
 

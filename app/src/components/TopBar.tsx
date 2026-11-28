@@ -60,7 +60,7 @@ export const TopBar = memo(function TopBar() {
   const { openSettings, fullscreen } = useUi();
   const ok = engineState === 'ready';
   return (
-    <div className="flex h-10 shrink-0 items-center gap-3 border-b border-ink-600 bg-ink-900/80 px-3" data-testid="topbar">
+    <div className="flex h-10 shrink-0 items-center gap-3 border-b border-ink-600 bg-ink-900/80 px-3 max-[960px]:h-8 [@media(max-height:959px)]:h-8" data-testid="topbar">
       <div className="flex items-center gap-2">
         <div className="h-5 w-5 rounded-md" style={{ background: 'conic-gradient(from 200deg, #2f7bff, #a855f7, #14e0c8, #2f7bff)', boxShadow: '0 0 14px #2f7bff88' }} />
         <span className="text-[14px] font-black tracking-[0.18em] text-white">NEXUS<span className="text-electric">DJ</span></span>
@@ -80,9 +80,6 @@ export const TopBar = memo(function TopBar() {
       {pending > 0 && <span className="text-[11px] text-turq">Analyse : {pending} en attente</span>}
       {midi.length > 0 && <span className="text-[11px] text-ink-300" title={midi.join(', ')}>MIDI ● {midi.length}</span>}
       <div className="flex-1" />
-      <button className="btn btn-ghost" onClick={() => document.querySelector('[data-testid=library]')?.scrollIntoView({ behavior: 'smooth', block: 'end' })} title="Aller à la bibliothèque" data-testid="goto-library">
-        ♫ Bibliothèque
-      </button>
       <InstallButton />
       <Clock />
       <button className="btn btn-ghost" onClick={() => bridge.toggleFullscreen()} title="Plein écran (F11)">{fullscreen ? '⤡' : '⤢'}</button>
@@ -94,7 +91,7 @@ export const TopBar = memo(function TopBar() {
 export function Toasts() {
   const { toasts, dismiss } = useUi();
   return (
-    <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[380px] flex-col gap-2" data-testid="toasts">
+    <div className="pointer-events-none fixed left-1/2 top-11 z-50 flex w-[420px] max-w-[92vw] -translate-x-1/2 flex-col gap-1.5" data-testid="toasts">
       {toasts.map((t) => (
         <div
           key={t.id}

@@ -2,7 +2,7 @@
  * Preload: exposes a minimal, explicit API to the sandboxed renderer.
  * No Node.js primitives are exposed.
  */
-import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
+import { contextBridge, ipcRenderer, IpcRendererEvent, webUtils } from 'electron';
 
 type Handler = (name: string, data: unknown) => void;
 const handlers = new Set<Handler>();
@@ -37,6 +37,8 @@ const api = {
   showItem: (p: string) => ipcRenderer.invoke('shell:showItem', p),
   paths: () => ipcRenderer.invoke('app:paths'),
   openLogs: () => ipcRenderer.invoke('app:openLogs'),
+  /** Absolute path of a file dropped from the OS (Explorer / Finder). */
+  pathForFile: (f: File) => webUtils.getPathForFile(f),
   platform: process.platform,
 };
 

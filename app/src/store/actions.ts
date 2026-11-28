@@ -1,5 +1,5 @@
 // User actions shared by the UI, keyboard shortcuts and MIDI UI-actions.
-import { call, fire } from '../lib/engine';
+import { bridge, call, fire, webBridge } from '../lib/engine';
 import { knobToEq } from '../lib/format';
 import { useEngine } from './engine';
 import { useLibrary } from './library';
@@ -79,7 +79,7 @@ export function toggleFx(unit: number, slot: number) {
 }
 
 export async function importFolder() {
-  const p = await window.nexus?.openFolder('Importer un dossier musical');
+  const p = await bridge.openFolder('Importer un dossier musical');
   if (!p) return;
   useUi.getState().toast('info', `Analyse du dossier ${p}…`);
   try {
@@ -92,7 +92,7 @@ export async function importFolder() {
 }
 
 export async function importFiles() {
-  const files = await window.nexus?.openFiles();
+  const files = await bridge.openFiles();
   if (!files || files.length === 0) return;
   try {
     const r = await call<any>('library.import', { paths: files, analyze: useUi.getState().prefs.autoAnalyze });
@@ -118,5 +118,26 @@ export async function loadDemo() {
     useUi.getState().toast('success', `${r.added} morceau(x) de démo ajouté(s) — analyse en cours.`);
   } catch (e: any) {
     useUi.getState().toast('error', `Démo indisponible : ${e?.message ?? e}`);
+  }
+}
+
+/** Import files / folders dragged from Windows Explorer, a USB key, Finder… */
+export async function importDropped(dt: DataTransfer) {
+  const ui = useUi.getState();
+  try {
+    let args: Record<string, unknown> | null = null;
+    if (webBridge) {
+      const tok = await webBridge.tokenForDrop(dt);
+      if (tok) args = { paths: [tok] };
+    } else if (bridge.pathForFile) {
+      const paths = Array.from(dt.files).map((f) => bridge.pathForFile!(f)).filter(Boolean);
+      if (paths.length) args = { paths };
+    }
+    if (!args) return ui.toast('warning', 'Aucun fichier à importer.');
+    ui.toast('info', 'Import en cours…');
+    const r = await call<any>('library.import', { ...args, analyze: ui.prefs.autoAnalyze });
+    ui.toast(r.added ? 'success' : 'warning', `${r.added} morceau(x) ajouté(s)${r.unchanged ? `, ${r.unchanged} déjà présent(s)` : ''}${r.failed ? `, ${r.failed} illisible(s)` : ''}${r.copied ? ` — ${r.copied} copié(s) dans l’application` : ''}.`, 7000);
+  } catch (e: any) {
+    ui.toast('error', `Import impossible : ${e?.message ?? e}`);
   }
 }
