@@ -2,4 +2,28 @@
 name = "nexus-engine"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+description = "NEXUS DJ native audio engine process (decks, mixer, FX, devices, library, MIDI, IPC)"
+
+[[bin]]
+name = "nexus-engine"
+path = "src/main.rs"
+
 [dependencies]
+nexus-dsp.workspace = true
+nexus-media.workspace = true
+nexus-analysis.workspace = true
+nexus-library.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+log.workspace = true
+cpal = "0.15"
+rtrb = "0.3"
+midir = "0.10"
+crossbeam-channel = "0.5"
+base64 = "0.22"
+
+[dev-dependencies]
+tempfile.workspace = true
+rustfft.workspace = true
