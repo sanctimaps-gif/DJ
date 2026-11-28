@@ -2,12 +2,12 @@
 // missing, playlists, folders/explorer, USB volumes), search, filters,
 // harmonic suggestions, virtualized multi-sort track table, context menu.
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { call, fire } from '../lib/engine';
+import { call, fire, isWeb } from '../lib/engine';
 import { fmtBpm, fmtBytes, fmtTime } from '../lib/format';
 import { camelotColor, compatibility, compatibleKeys } from '../lib/harmonic';
 import { useT } from '../lib/i18n';
 import type { Source, TrackRow } from '../lib/types';
-import { importFiles, importFolder, importPath, loadPath, loadTrack } from '../store/actions';
+import { importFiles, importFolder, importPath, loadDemo, loadPath, loadTrack } from '../store/actions';
 import { useEngine } from '../store/engine';
 import { useLibrary } from '../store/library';
 import { useUi } from '../store/ui';
@@ -153,8 +153,10 @@ const Sidebar = memo(function Sidebar() {
           🗀 {f.split(/[\\/]/).filter(Boolean).pop() ?? f}
         </SideItem>
       ))}
-      <SideItem active={view === 'explorer'} onClick={async () => browse(explorer.path || (await window.nexus?.paths())?.music || '/')} testId="src-explorer">⌕ {t('explorer')}</SideItem>
+      {!isWeb && <SideItem active={view === 'explorer'} onClick={async () => browse(explorer.path || (await window.nexus?.paths())?.music || '/')} testId="src-explorer">⌕ {t('explorer')}</SideItem>}
 
+      {isWeb && <span className="label mt-2 px-2 normal-case !tracking-normal text-ink-400">Version web : les morceaux importés restent dans ce navigateur (rien n’est envoyé en ligne). Clés USB et explorateur : application desktop.</span>}
+      {!isWeb && <>
       <span className="label mt-2 px-2">{t('usb')}</span>
       {volumes.filter((v) => v.removable).length === 0 && <span className="px-2 text-[11px] text-ink-400">Aucun support amovible détecté</span>}
       {volumes
@@ -185,6 +187,7 @@ const Sidebar = memo(function Sidebar() {
           ))}
         </details>
       )}
+      </>}
     </div>
   );
 });
@@ -530,8 +533,11 @@ const TrackTable = memo(function TrackTable() {
         {rows.length === 0 && (
           <div className="flex h-40 flex-col items-center justify-center gap-2 text-[13px] text-ink-400">
             <span>Aucun morceau ici.</span>
-            <span>Importez un dossier musical (disque dur, SSD externe, clé USB) pour commencer.</span>
-            <button className="btn on" onClick={importFolder}>🗀 Importer un dossier</button>
+            <span>{isWeb ? 'Importez vos morceaux (ils restent dans ce navigateur), ou essayez avec la démo.' : 'Importez un dossier musical (disque dur, SSD externe, clé USB) pour commencer.'}</span>
+            <div className="flex gap-2">
+              <button className="btn on" onClick={isWeb ? importFiles : importFolder}>{isWeb ? '♫ Importer des morceaux' : '🗀 Importer un dossier'}</button>
+              {isWeb && <button className="btn" onClick={loadDemo} data-testid="load-demo">▶ Charger la démo</button>}
+            </div>
           </div>
         )}
       </div>

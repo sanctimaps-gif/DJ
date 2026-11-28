@@ -110,3 +110,13 @@ export async function importPath(path: string) {
     useUi.getState().toast('error', `Import impossible : ${e?.message ?? e}`);
   }
 }
+
+export async function loadDemo() {
+  useUi.getState().toast('info', 'Import des morceaux de démo…');
+  try {
+    const r = await call<any>('library.load_demo');
+    useUi.getState().toast('success', `${r.added} morceau(x) de démo ajouté(s) — analyse en cours.`);
+  } catch (e: any) {
+    useUi.getState().toast('error', `Démo indisponible : ${e?.message ?? e}`);
+  }
+}

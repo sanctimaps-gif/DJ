@@ -1,0 +1,20 @@
+[package]
+name = "nexus-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "NEXUS DJ engine compiled to WebAssembly (AudioWorklet engine + decoding/analysis for the web edition)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nexus-dsp.workspace = true
+nexus-analysis.workspace = true
+nexus-media.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rtrb = "0.3"
+symphonia = { version = "0.5.4", features = ["all"] }
+lofty = "0.21"
+base64 = "0.22"

@@ -1,7 +1,7 @@
 // Deck UI: header (track info, BPM, key, times, overview) and performance
 // controls (jog, transport, pitch, hot cues, loops, beat jump, FX).
 import { memo, useEffect, useRef, useState } from 'react';
-import { call, fire } from '../lib/engine';
+import { artUrl, call, fire } from '../lib/engine';
 import { fmtBpm, fmtPitch, fmtTime } from '../lib/format';
 import { camelotColor, camelotToKeyName, compatibility, COMPAT_LABEL } from '../lib/harmonic';
 import { cue, loadTrack, sync, togglePlay } from '../store/actions';
@@ -84,11 +84,11 @@ export const DeckHeader = memo(function DeckHeader({ deck }: { deck: number }) {
       }}
       data-testid={`deck-header-${deck}`}
     >
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 max-[899px]:gap-x-3">
         <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md border border-ink-600 bg-ink-900 text-lg font-black" style={{ color }}>
-          {t?.artwork ? <img src={`nexus-art://${t.artwork}`} className="h-full w-full object-cover" alt="" /> : deckName(deck)}
+          {t?.artwork ? <img src={artUrl(t.artwork)!} className="h-full w-full object-cover" alt="" /> : deckName(deck)}
         </div>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 max-[899px]:basis-[calc(100%-3.5rem)]">
           <div className="truncate text-[14px] font-semibold text-white" data-testid={`deck-title-${deck}`}>
             {meta.loading ? 'Chargement…' : t ? t.title || '(sans titre)' : 'Aucun morceau chargé — glissez un titre ici'}
           </div>
@@ -116,6 +116,7 @@ export const DeckHeader = memo(function DeckHeader({ deck }: { deck: number }) {
   );
 });
 
+const NO_CUES: (number | null)[] = [];
 const LOOP_SIZES = [0.25, 0.5, 1, 2, 4, 8, 16, 32];
 const beatLabel = (b: number) => (b < 1 ? `1/${1 / b}` : String(b));
 
@@ -215,7 +216,7 @@ function PitchSection({ deck, color }: { deck: number; color: string }) {
 }
 
 function HotCues({ deck }: { deck: number }) {
-  const cues = useEngine((s) => s.status?.decks[deck]?.hot_cues ?? []);
+  const cues = useEngine((s) => s.status?.decks[deck]?.hot_cues ?? NO_CUES);
   const meta = useEngine((s) => s.decks[deck].hotCues);
   const shift = useUi((s) => s.shift);
   const [edit, setEdit] = useState<number | null>(null);

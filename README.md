@@ -1,5 +1,7 @@
 # NEXUS DJ — 1.0 Professional Edition
 
+**▶ Essayer dans le navigateur (ordinateur ou téléphone) : https://sanctimaps-gif.github.io/DJ/** — version web : le même moteur audio (Rust compilé en WebAssembly) avec morceaux de démo ; vos fichiers restent sur votre appareil.
+
 Logiciel DJ desktop deux platines (Windows 10/11, macOS) : lecture simultanée de deux morceaux, table de mixage, effets, analyse musicale (BPM, tonalité, Camelot), bibliothèque SQLite, gestion des clés USB, contrôleurs MIDI. Fonctionne entièrement hors ligne, sur vos fichiers locaux (disque, SSD externe, clé USB). Aucun service de streaming.
 
 ![Capture](docs/img/nexus-dj.png)
@@ -38,6 +40,15 @@ Documentation :
 - **MIDI** : détection à chaud, mapping personnalisable, apprentissage (MIDI learn), profils sauvegardés.
 - **Raccourcis clavier** configurables avec détection des conflits.
 - **Paramètres** : audio (API, périphérique, fréquence, buffer, canaux master/casque, son test), interface (thème, luminosité, tailles, couleurs, disposition), bibliothèque, contrôleurs, général (langue FR/EN, démarrage, sauvegarde, historique).
+
+## Version web (GitHub Pages)
+
+L’adresse ci-dessus ouvre l’application elle-même (dossier `web/`, construit par `cd app && npm run build:web`).
+
+- Moteur : le code temps réel des platines, du mixer et des effets est **le même** que celui de l’application desktop, compilé en WebAssembly et exécuté dans un AudioWorklet. Décodage, tags et analyse (BPM, tonalité, waveform) tournent dans un Web Worker.
+- Bibliothèque stockée dans le navigateur (IndexedDB) : les morceaux importés ne quittent pas l’appareil.
+- Mise en page téléphone automatique (onglets Mix / Bibliothèque).
+- Limites de la version web, affichées dans l’interface : une seule sortie stéréo (pas de préécoute casque séparée), pas de gestion des clés USB ni d’explorateur de disques, pas de MIDI. Sur iPhone, touchez l’écran d’accueil pour activer le son ; le bouton silencieux de l’iPhone peut couper le son du navigateur.
 
 ## Installation (utilisateur)
 

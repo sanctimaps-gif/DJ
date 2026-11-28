@@ -60,6 +60,9 @@ export function wire() {
       case 'status':
         eng().setStatus(data);
         break;
+      case 'web.audio_state':
+        useEngine.setState({ webAudioState: data.state });
+        break;
       case 'ready':
         useEngine.setState({ engineState: 'ready', audio: data.audio, midiPorts: data.midi_ports ?? [] });
         break;

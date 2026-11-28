@@ -777,6 +777,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "nexus-web"
+version = "1.0.0"
+dependencies = [
+ "base64",
+ "lofty",
+ "nexus-analysis",
+ "nexus-dsp",
+ "nexus-media",
+ "rtrb",
+ "serde",
+ "serde_json",
+ "symphonia",
+]
+
+[[package]]
 name = "nom"
 version = "7.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

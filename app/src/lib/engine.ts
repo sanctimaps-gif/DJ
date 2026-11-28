@@ -45,7 +45,18 @@ const offline: NexusBridge = {
   platform: 'web',
 };
 
-export const bridge: NexusBridge = (typeof window !== 'undefined' && window.nexus) || offline;
+import { WebBridge } from '../web/webBridge';
+
+/** Electron (window.nexus) → native engine; plain browser → web edition (WASM engine). */
+export const isWeb = typeof window !== 'undefined' && !window.nexus && typeof AudioWorkletNode !== 'undefined';
+export const bridge: NexusBridge = (typeof window !== 'undefined' && window.nexus) || (isWeb ? new WebBridge() : offline);
+export const webBridge = isWeb ? (bridge as unknown as WebBridge) : null;
+if (webBridge) (window as any).__nexusWeb = webBridge; // diagnostics (console)
+
+export function artUrl(a: string | null | undefined): string | null {
+  if (!a) return null;
+  return a.startsWith('data:') || a.startsWith('blob:') ? a : `nexus-art://${a}`;
+}
 
 export async function call<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   return (await bridge.request(cmd, args)) as T;

@@ -14,3 +14,5 @@ app/test-results/
 app/playwright-report/
 coverage/
 app/resources/bin/
+__pycache__/
+app/public/nexus_web.wasm

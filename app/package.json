@@ -20,7 +20,8 @@
     "start": "electron .",
     "dist:win": "npm run build:engine -- --target x86_64-pc-windows-gnu && npm run build && electron-builder --win nsis --x64",
     "dist:mac": "npm run build:engine && npm run build && electron-builder --mac dmg",
-    "dist:linux": "npm run build:engine && npm run build && electron-builder --linux AppImage"
+    "dist:linux": "npm run build:engine && npm run build && electron-builder --linux AppImage",
+    "build:web": "node scripts/build-web.mjs"
   },
   "dependencies": {},
   "devDependencies": {

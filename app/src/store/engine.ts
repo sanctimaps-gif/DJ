@@ -75,6 +75,7 @@ interface EngineState {
   fx: FxSlotState[][];
   analysisPending: number;
   midiPorts: string[];
+  webAudioState: string;
   setStatus(s: EngineStatus): void;
   setDeck(d: number, p: Partial<DeckMeta>): void;
   onLoaded(data: any): void;
@@ -95,6 +96,7 @@ export const useEngine = create<EngineState>((set, get) => ({
   fx: [defaultFx(), defaultFx()],
   analysisPending: 0,
   midiPorts: [],
+  webAudioState: 'suspended',
   setStatus(s) {
     set({ status: s, statusAt: performance.now() });
   },
