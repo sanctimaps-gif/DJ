@@ -147,6 +147,10 @@ pub const MIGRATIONS: &[&str] = &[
         added_at  INTEGER NOT NULL
     );
     "#,
+    // v2 — persistent main cue point per track
+    r#"
+    ALTER TABLE tracks ADD COLUMN cue_point REAL NOT NULL DEFAULT 0;
+    "#,
 ];
 
 pub const CURRENT_VERSION: i64 = MIGRATIONS.len() as i64;

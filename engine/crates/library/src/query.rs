@@ -292,6 +292,11 @@ impl Library {
         Ok(rows.next().transpose()?)
     }
 
+    pub fn track_id_for_path(&self, path: &std::path::Path) -> anyhow::Result<Option<i64>> {
+        use rusqlite::OptionalExtension;
+        Ok(self.conn.query_row("SELECT id FROM tracks WHERE path = ?1", [path.to_string_lossy()], |r| r.get(0)).optional()?)
+    }
+
     /// Distinct values for filter drop-downs.
     pub fn distinct_values(&self, field: &str) -> anyhow::Result<Vec<String>> {
         let sql = match field {

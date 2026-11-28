@@ -26,6 +26,18 @@ fn valid_color(c: &str) -> bool {
 }
 
 impl Library {
+    pub fn cue_point(&self, track_id: i64) -> anyhow::Result<f64> {
+        Ok(self.conn.query_row("SELECT cue_point FROM tracks WHERE id = ?1", [track_id], |r| r.get(0))?)
+    }
+
+    pub fn set_cue_point(&self, track_id: i64, pos: f64) -> anyhow::Result<()> {
+        if !pos.is_finite() || pos < 0.0 {
+            anyhow::bail!("invalid cue point");
+        }
+        self.conn.execute("UPDATE tracks SET cue_point = ?2 WHERE id = ?1", params![track_id, pos])?;
+        Ok(())
+    }
+
     pub fn hot_cues(&self, track_id: i64) -> anyhow::Result<Vec<HotCue>> {
         let mut st = self.conn.prepare("SELECT slot, position, color, name FROM hot_cues WHERE track_id = ?1 ORDER BY slot")?;
         let v = st

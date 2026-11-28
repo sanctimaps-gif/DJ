@@ -296,3 +296,13 @@ fn migrations_are_versioned() {
     let env = setup();
     assert_eq!(env.lib.schema_version(), nexus_library::schema::CURRENT_VERSION);
 }
+
+#[test]
+fn cue_point_persists_v2_migration() {
+    let mut env = setup();
+    import(&mut env);
+    let id = env.lib.query_tracks(&TrackQuery::default()).unwrap().rows[0].id;
+    env.lib.set_cue_point(id, 12.5).unwrap();
+    assert_eq!(env.lib.cue_point(id).unwrap(), 12.5);
+    assert_eq!(env.lib.schema_version(), 2);
+}
