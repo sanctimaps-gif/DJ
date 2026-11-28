@@ -19,6 +19,19 @@ pub struct ScanReport {
     pub failed: usize,
     pub cancelled: bool,
     pub added_ids: Vec<i64>,
+    /// Files copied into the application's music folder.
+    pub copied: usize,
+}
+
+/// Whether imported files are copied into the application's music folder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CopyMode {
+    /// Reference files where they are (default for internal disks).
+    Never,
+    /// Copy files located on removable volumes (USB keys, external drives).
+    Removable,
+    /// Copy every imported file.
+    Always,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -221,6 +234,12 @@ impl Library {
 
     /// Same as [`import_paths`] with an explicit volume list.
     pub fn import_paths_on(&mut self, paths: &[PathBuf], vols: &[VolumeInfo], progress: &mut dyn FnMut(ScanProgress), cancel: &AtomicBool) -> anyhow::Result<ScanReport> {
+        self.import_paths_with(paths, vols, CopyMode::Never, progress, cancel)
+    }
+
+    /// Imports, optionally copying the audio files into the application's own
+    /// music folder first (so tracks stay playable once a USB key is removed).
+    pub fn import_paths_with(&mut self, paths: &[PathBuf], vols: &[VolumeInfo], copy: CopyMode, progress: &mut dyn FnMut(ScanProgress), cancel: &AtomicBool) -> anyhow::Result<ScanReport> {
         let mut files: Vec<PathBuf> = Vec::new();
         for p in paths {
             if p.is_dir() {
@@ -247,6 +266,36 @@ impl Library {
                     break;
                 }
                 report.scanned += 1;
+                let wants_copy = match copy {
+                    CopyMode::Never => false,
+                    CopyMode::Always => true,
+                    CopyMode::Removable => volumes::volume_for_path(vols, f).map(|v| v.removable).unwrap_or(false),
+                } && !f.starts_with(self.music_dir());
+                let mut target = f.clone();
+                if wants_copy {
+                    let existing: Option<i64> = self.conn.query_row("SELECT id FROM tracks WHERE path = ?1", [f.to_string_lossy()], |r| r.get(0)).optional()?;
+                    let res = match existing {
+                        Some(id) => self.copy_track_into_app_on(id, vols).map(|_| None),
+                        None => self.copy_file_into_app(f).map(Some),
+                    };
+                    match res {
+                        Ok(Some(p)) => {
+                            report.copied += 1;
+                            target = p;
+                        }
+                        Ok(None) => {
+                            report.copied += 1;
+                            report.unchanged += 1;
+                            continue;
+                        }
+                        Err(e) => {
+                            log::warn!("copy failed for {}: {e}", f.display());
+                            report.failed += 1;
+                            continue;
+                        }
+                    }
+                }
+                let f = &target;
                 match self.import_one(f, vols) {
                     Ok(FileOutcome::Added(id)) => {
                         report.added += 1;
@@ -408,6 +457,83 @@ impl Library {
             }
         }
         Ok(found)
+    }
+
+    /// Folder holding audio files copied into the application.
+    pub fn music_dir(&self) -> PathBuf {
+        self.cache_dir.parent().unwrap_or(&self.cache_dir).join("music")
+    }
+
+    /// Copies one file into the music folder (`music/<artist>/<file>`),
+    /// reusing an identical copy if it already exists. Never touches the source.
+    pub fn copy_file_into_app(&self, src: &Path) -> anyhow::Result<PathBuf> {
+        let md = nexus_media::read_metadata(src);
+        let clean = |s: &str| -> String {
+            let c: String = s.chars().map(|c| if "<>:\"/\\|?*".contains(c) || c.is_control() { '_' } else { c }).collect();
+            let c = c.trim().trim_matches('.').to_string();
+            if c.is_empty() { "Artiste inconnu".to_string() } else { c.chars().take(80).collect() }
+        };
+        let dir = self.music_dir().join(clean(&md.artist));
+        std::fs::create_dir_all(&dir)?;
+        let name = src.file_name().ok_or_else(|| anyhow::anyhow!("invalid file name"))?.to_string_lossy().to_string();
+        let src_hash = content_hash(src)?;
+        let (stem, ext) = match name.rsplit_once('.') {
+            Some((a, b)) => (a.to_string(), format!(".{b}")),
+            None => (name.clone(), String::new()),
+        };
+        for i in 1..1000 {
+            let cand = if i == 1 { dir.join(&name) } else { dir.join(format!("{stem} ({i}){ext}")) };
+            if cand.exists() {
+                if content_hash(&cand).map(|h| h == src_hash).unwrap_or(false) {
+                    return Ok(cand);
+                }
+                continue;
+            }
+            let tmp = cand.with_extension("nexus-copy");
+            std::fs::copy(src, &tmp)?;
+            if content_hash(&tmp)? != src_hash {
+                let _ = std::fs::remove_file(&tmp);
+                anyhow::bail!("copy verification failed");
+            }
+            std::fs::rename(&tmp, &cand)?;
+            return Ok(cand);
+        }
+        anyhow::bail!("too many files with the same name")
+    }
+
+    /// Copies an existing track's file into the app and points the track at
+    /// the copy (cues, loops, playlists, analysis and history are kept).
+    pub fn copy_track_into_app(&mut self, id: i64) -> anyhow::Result<PathBuf> {
+        let vols = volumes::list_volumes();
+        self.copy_track_into_app_on(id, &vols)
+    }
+
+    pub fn copy_track_into_app_on(&mut self, id: i64, vols: &[VolumeInfo]) -> anyhow::Result<PathBuf> {
+        let src = self.track_path(id)?;
+        if src.starts_with(self.music_dir()) {
+            return Ok(src);
+        }
+        if !src.is_file() {
+            anyhow::bail!("le fichier d'origine n'est pas accessible (support déconnecté ?)");
+        }
+        let dest = self.copy_file_into_app(&src)?;
+        let (vid, rel) = match volumes::volume_for_path(vols, &dest) {
+            Some(v) => (Some(upsert_volume(&self.conn, v)?), volumes::relative_to(&v.mount_point, &dest)),
+            None => (None, String::new()),
+        };
+        let dp = dest.to_string_lossy().to_string();
+        // Another library entry may already reference this exact copy.
+        let other: Option<i64> = self.conn.query_row("SELECT id FROM tracks WHERE path = ?1 AND id <> ?2", params![dp, id], |r| r.get(0)).optional()?;
+        if let Some(o) = other {
+            self.conn.execute("UPDATE tracks SET path = path || '#merged' || id WHERE id = ?1", [o])?;
+            self.conn.execute("UPDATE playlist_tracks SET track_id = ?1 WHERE track_id = ?2", params![id, o])?;
+            self.conn.execute("DELETE FROM tracks WHERE id = ?1", [o])?;
+        }
+        self.conn.execute(
+            "UPDATE tracks SET path = ?2, volume_id = ?3, rel_path = ?4, available = 1 WHERE id = ?1",
+            params![id, dp, vid, rel],
+        )?;
+        Ok(dest)
     }
 
     /// Tracks currently loaded from a given mount point (for safe ejection).

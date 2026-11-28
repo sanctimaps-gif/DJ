@@ -84,7 +84,7 @@ export async function importFolder() {
   useUi.getState().toast('info', `Analyse du dossier ${p}…`);
   try {
     const r = await call<any>('library.add_folder', { path: p, analyze: useUi.getState().prefs.autoAnalyze });
-    useUi.getState().toast('success', `${r.added} morceau(x) ajouté(s), ${r.unchanged} inchangé(s), ${r.relinked} retrouvé(s).`);
+    useUi.getState().toast('success', `${r.added} morceau(x) ajouté(s), ${r.unchanged} inchangé(s), ${r.relinked} retrouvé(s)${r.copied ? ` — ${r.copied} copié(s) dans l’application` : ''}.`);
   } catch (e: any) {
     useUi.getState().toast('error', `Import impossible : ${e?.message ?? e}`);
   }
@@ -105,7 +105,7 @@ export async function importFiles() {
 export async function importPath(path: string) {
   try {
     const r = await call<any>('library.import', { paths: [path], analyze: useUi.getState().prefs.autoAnalyze });
-    useUi.getState().toast('success', `${r.added} morceau(x) ajouté(s) depuis ${path}.`);
+    useUi.getState().toast('success', `${r.added} morceau(x) ajouté(s) depuis ${path}${r.copied ? ` — ${r.copied} copié(s) dans l’application : ils resteront disponibles sans la clé` : ''}.`, 7000);
   } catch (e: any) {
     useUi.getState().toast('error', `Import impossible : ${e?.message ?? e}`);
   }

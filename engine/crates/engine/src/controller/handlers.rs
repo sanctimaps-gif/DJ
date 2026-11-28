@@ -483,7 +483,17 @@ impl Controller {
                     let cancel = AtomicBool::new(false);
                     let o2 = out.clone();
                     let mut prog = move |p: nexus_library::ScanProgress| o2.event("library.scan_progress", json!(p));
-                    let res = if refresh { l.refresh(&mut prog, &cancel) } else { l.import_paths(&paths, &mut prog, &cancel) };
+                    // Copy files from USB keys / external drives into the app (default on).
+                    let copy = match l.get_setting("library.copy_removable").ok().flatten().and_then(|v| v.as_bool()) {
+                        Some(false) => nexus_library::CopyMode::Never,
+                        _ => nexus_library::CopyMode::Removable,
+                    };
+                    let res = if refresh {
+                        l.refresh(&mut prog, &cancel)
+                    } else {
+                        let vols = nexus_library::volumes::list_volumes();
+                        l.import_paths_with(&paths, &vols, copy, &mut prog, &cancel)
+                    };
                     match res {
                         Ok(rep) => {
                             if auto {
@@ -579,6 +589,24 @@ impl Controller {
                 let ids = t!(a.ids("ids"));
                 lib_async!(move |l: &mut nexus_library::Library| -> anyhow::Result<Value> { Ok(json!({"removed": l.remove_tracks(&ids)?})) })
             }
+            "library.copy_to_app" => {
+                let ids = t!(a.ids("ids"));
+                let out = self.out.clone();
+                lib_async!(move |l: &mut nexus_library::Library| -> anyhow::Result<Value> {
+                    let vols = nexus_library::volumes::list_volumes();
+                    let (mut copied, mut errors) = (0, Vec::new());
+                    for (i, id) in ids.iter().enumerate() {
+                        match l.copy_track_into_app_on(*id, &vols) {
+                            Ok(_) => copied += 1,
+                            Err(e) => errors.push(format!("#{id}: {e}")),
+                        }
+                        out.event("library.scan_progress", json!({"done": i + 1, "total": ids.len(), "current": ""}));
+                    }
+                    out.event("library.changed", json!({"reason": "copy"}));
+                    Ok(json!({"copied": copied, "errors": errors, "music_dir": l.music_dir()}))
+                })
+            }
+            "library.music_dir" => lib_async!(|l: &mut nexus_library::Library| -> anyhow::Result<Value> { Ok(json!(l.music_dir())) }),
             "library.check_missing" => lib_async!(|l: &mut nexus_library::Library| -> anyhow::Result<Value> {
                 let (m, r) = l.check_missing()?;
                 Ok(json!({"missing": m, "restored": r}))

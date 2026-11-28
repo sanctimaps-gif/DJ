@@ -306,3 +306,44 @@ fn cue_point_persists_v2_migration() {
     assert_eq!(env.lib.cue_point(id).unwrap(), 12.5);
     assert_eq!(env.lib.schema_version(), 2);
 }
+
+#[test]
+fn usb_tracks_copied_into_app_survive_key_removal() {
+    let mut env = setup();
+    let vols = vec![usb_vol(&env.usb)];
+    env.lib.sync_volumes(&vols).unwrap();
+    let r = env.lib.import_paths_with(&[env.usb.clone()], &vols, CopyMode::Removable, &mut |_| {}, &AtomicBool::new(false)).unwrap();
+    assert_eq!(r.copied, 5, "{r:?}");
+    assert_eq!(r.added, 5);
+    let music = env.lib.music_dir();
+    let rows = env.lib.query_tracks(&TrackQuery::default()).unwrap().rows;
+    assert!(rows.iter().all(|t| t.path.starts_with(music.to_str().unwrap())), "{rows:?}");
+    // The key is unplugged and its files are gone: tracks remain available.
+    std::fs::remove_dir_all(&env.usb).unwrap();
+    env.lib.sync_volumes(&[]).unwrap();
+    env.lib.check_missing().unwrap();
+    assert_eq!(env.lib.stats().unwrap().missing, 0);
+    assert_eq!(env.lib.stats().unwrap().tracks, 5);
+    // Importing again doesn't duplicate.
+    let r2 = env.lib.import_paths_with(&[music.clone()], &[], CopyMode::Removable, &mut |_| {}, &AtomicBool::new(false)).unwrap();
+    assert_eq!(r2.added, 0);
+}
+
+#[test]
+fn existing_usb_track_copied_keeps_cues_and_playlists() {
+    let mut env = setup();
+    import(&mut env);
+    let id = env.lib.query_tracks(&TrackQuery::default()).unwrap().rows.iter().find(|r| r.path.ends_with("loop.flac")).unwrap().id;
+    env.lib.set_hot_cue(id, &HotCue { slot: 0, position: 2.0, color: String::new(), name: "Drop".into() }).unwrap();
+    let p = env.lib.create_playlist("Set", None).unwrap();
+    env.lib.add_to_playlist(p, &[id]).unwrap();
+    let dest = env.lib.copy_track_into_app_on(id, &[]).unwrap();
+    assert!(dest.starts_with(env.lib.music_dir()) && dest.exists());
+    assert!(env.usb.join("Music/House/loop.flac").exists(), "source is never deleted");
+    std::fs::remove_dir_all(&env.usb).unwrap();
+    env.lib.check_missing().unwrap();
+    let t = env.lib.track(id).unwrap().unwrap();
+    assert!(t.available);
+    assert_eq!(env.lib.hot_cues(id).unwrap()[0].name, "Drop");
+    assert_eq!(env.lib.playlists().unwrap()[0].track_count, 1);
+}

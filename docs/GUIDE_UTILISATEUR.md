@@ -11,7 +11,8 @@
 - **Importer un dossier** : bouton 🗀 au-dessus de la liste. Le dossier devient un « dossier musical » re-scanné par ⟳.
 - **Importer des fichiers** : bouton ♫.
 - **Clé USB / disque externe** : la clé apparaît dans « Clés USB / disques » avec son espace libre. ⌕ pour l’explorer, ⇩ pour importer tout son contenu, ⏏ pour l’éjecter.
-- Les fichiers restent où ils sont : rien n’est copié, rien n’est jamais supprimé de vos disques.
+- Morceaux d’un disque interne : ils restent où ils sont (pas de copie inutile).
+- Morceaux d’une **clé USB ou d’un disque externe** : ils sont **copiés dans NEXUS DJ** à l’import (option activée par défaut dans Paramètres → Bibliothèque), et restent donc jouables quand la clé est retirée. Clic droit → *Copier dans l’application* pour des morceaux importés auparavant. Rien n’est jamais supprimé ni modifié sur vos supports.
 - L’analyse (BPM, tonalité, grille, waveform) se fait automatiquement en arrière-plan ; le compteur « Analyse : N en attente » apparaît en haut.
 
 Formats : MP3, WAV, FLAC, AIFF, AAC (.aac/.m4a), ALAC (.m4a), OGG Vorbis. Les fichiers corrompus ou non pris en charge sont signalés au chargement, sans plantage.

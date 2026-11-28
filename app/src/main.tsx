@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import './styles/index.css';
 import { wire, initialSync } from './store/wire';
-import { bridge } from './lib/engine';
+import { bridge, isWeb } from './lib/engine';
 import { useEngine } from './store/engine';
 
 wire();
@@ -20,3 +20,8 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 );
+
+// Web edition: installable app (Chrome / Edge « Installer NEXUS DJ ») + offline start.
+if (isWeb && 'serviceWorker' in navigator && location.protocol !== 'file:') {
+  window.addEventListener('load', () => void navigator.serviceWorker.register('sw.js').catch(() => {}));
+}

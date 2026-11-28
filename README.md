@@ -50,6 +50,25 @@ L’adresse ci-dessus ouvre l’application elle-même (dossier `web/`, construi
 - Mise en page téléphone automatique (onglets Mix / Bibliothèque).
 - Limites de la version web, affichées dans l’interface : une seule sortie stéréo (pas de préécoute casque séparée), pas de gestion des clés USB ni d’explorateur de disques, pas de MIDI. Sur iPhone, touchez l’écran d’accueil pour activer le son ; le bouton silencieux de l’iPhone peut couper le son du navigateur.
 
+## Installer NEXUS DJ comme une application sur Windows
+
+**Option 1 — en 30 secondes, depuis le navigateur (Chrome ou Edge)**
+
+1. Ouvrez https://sanctimaps-gif.github.io/DJ/ dans **Microsoft Edge** ou **Google Chrome**.
+2. Cliquez sur le bouton **⬇ Installer l’application** en haut de NEXUS DJ, ou sur l’icône d’installation à droite de la barre d’adresse (petit écran avec une flèche). Dans Edge : menu **…** → **Applications** → **Installer ce site en tant qu’application**. Dans Chrome : menu **⋮** → **Caster, enregistrer et partager** → **Installer la page en tant qu’application**.
+3. NEXUS DJ s’ouvre dans sa propre fenêtre, avec une icône sur le Bureau, dans le menu Démarrer et la barre des tâches (clic droit → Épingler). Il démarre aussi sans connexion Internet.
+
+Pour la désinstaller : Paramètres Windows → Applications → NEXUS DJ → Désinstaller.
+
+**Option 2 — l’application desktop complète (recommandée pour mixer en public)**
+
+Téléchargez l’installateur `NEXUS-DJ-Setup-1.0.0-x64.exe` (onglet *Actions* du dépôt GitHub → dernier « build » → artefact `nexus-dj-windows`), lancez-le et suivez l’assistant. Elle ajoute ce que le navigateur ne permet pas : sortie casque séparée sur carte son multicanale, gestion et éjection des clés USB, explorateur de disques, contrôleurs MIDI, moteur audio natif à plus faible latence. L’installateur n’étant pas signé, Windows SmartScreen peut afficher « Windows a protégé votre ordinateur » → **Informations complémentaires** → **Exécuter quand même**.
+
+## Musiques conservées sans la clé USB
+
+- **Application desktop** : quand vous importez depuis une clé USB ou un disque externe, les fichiers sont **copiés** dans le dossier de NEXUS DJ (`%APPDATA%\NEXUS DJ\data\music`) — option *Paramètres → Bibliothèque → Morceaux des clés USB*, activée par défaut. Retirer la clé ne change rien : morceaux, hot cues, boucles et playlists restent disponibles. Pour des morceaux déjà importés : clic droit → *Copier dans l’application*. Les fichiers de la clé ne sont jamais modifiés ni supprimés.
+- **Version web / application installée depuis le navigateur** : les morceaux importés sont toujours copiés dans le stockage de l’application ; ils restent après retrait de la clé.
+
 ## Installation (utilisateur)
 
 - **Windows** : exécuter `NEXUS-DJ-Setup-1.0.0-x64.exe` (artefact `nexus-dj-windows` du workflow CI), ou décompresser `NEXUS-DJ-1.0.0-win-x64.zip` et lancer `NEXUS DJ.exe`. Les binaires ne sont pas signés : SmartScreen peut demander « Exécuter quand même ».

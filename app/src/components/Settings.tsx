@@ -214,6 +214,7 @@ function LibraryTab() {
           </div>
         </div>
       </Row>
+      <CopyRow />
       <Row label="Analyse automatique" hint="BPM, tonalité, grille rythmique, transitoires et waveform calculés à l’import.">
         <label className="flex items-center gap-1 text-[12px]"><input type="checkbox" checked={prefs.autoAnalyze} onChange={(e) => setPrefs({ autoAnalyze: e.target.checked })} /> Analyser les nouveaux morceaux</label>
       </Row>
@@ -241,6 +242,23 @@ function LibraryTab() {
         </div>
       </Row>
     </div>
+  );
+}
+
+function CopyRow() {
+  const [on, setOn] = useState(true);
+  const [dir, setDir] = useState('');
+  useEffect(() => {
+    void call<Record<string, any>>('settings.get_all').then((s) => setOn(s['library.copy_removable'] !== false));
+    void call<string>('library.music_dir').then(setDir).catch(() => {});
+  }, []);
+  return (
+    <Row label="Morceaux des clés USB" hint={`Copiés dans NEXUS DJ à l’import : ils restent jouables quand la clé est retirée. Dossier : ${dir || '…'}`}>
+      <label className="flex items-center gap-1 text-[12px]" data-testid="copy-removable">
+        <input type="checkbox" checked={on} onChange={(e) => { setOn(e.target.checked); fire('settings.set', { key: 'library.copy_removable', value: e.target.checked }); }} />
+        Copier dans l’application les morceaux importés depuis une clé USB ou un disque externe
+      </label>
+    </Row>
   );
 }
 

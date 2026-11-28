@@ -155,7 +155,7 @@ const Sidebar = memo(function Sidebar() {
       ))}
       {!isWeb && <SideItem active={view === 'explorer'} onClick={async () => browse(explorer.path || (await window.nexus?.paths())?.music || '/')} testId="src-explorer">⌕ {t('explorer')}</SideItem>}
 
-      {isWeb && <span className="label mt-2 px-2 normal-case !tracking-normal text-ink-400">Version web : les morceaux importés restent dans ce navigateur (rien n’est envoyé en ligne). Clés USB et explorateur : application desktop.</span>}
+      {isWeb && <span className="label mt-2 px-2 normal-case !tracking-normal text-ink-400">Les morceaux importés sont copiés dans l’application (stockage du navigateur, rien n’est envoyé en ligne) : ils restent disponibles quand vous retirez la clé USB.</span>}
       {!isWeb && <>
       <span className="label mt-2 px-2">{t('usb')}</span>
       {volumes.filter((v) => v.removable).length === 0 && <span className="px-2 text-[11px] text-ink-400">Aucun support amovible détecté</span>}
@@ -317,7 +317,16 @@ function ContextMenu({ menu, onClose, onEdit }: { menu: Menu; onClose(): void; o
       {item(menu.row.favorite ? 'Retirer des favoris' : 'Ajouter aux favoris', async () => { await call('library.favorite', { ids: menu.ids, on: !menu.row.favorite }); refresh(); }, 'ctx-fav')}
       {item('Éditer BPM / tonalité / infos…', () => onEdit(menu.row), 'ctx-edit')}
       {item('Analyser à nouveau', async () => { await call('library.analyze', { ids: menu.ids, force: true }); toast('info', 'Analyse programmée.'); })}
-      {item('Afficher dans le dossier', () => window.nexus?.showItem(menu.row.path))}
+      {!isWeb && item('Afficher dans le dossier', () => window.nexus?.showItem(menu.row.path))}
+      {!isWeb && item('Copier dans l’application (reste dispo sans la clé)', async () => {
+        try {
+          const r = await call<any>('library.copy_to_app', { ids: menu.ids });
+          toast(r.errors?.length ? 'warning' : 'success', `${r.copied} morceau(x) copié(s) dans NEXUS DJ${r.errors?.length ? ` — ${r.errors.length} erreur(s) : ${r.errors[0]}` : ''}.`, 7000);
+          refresh();
+        } catch (e: any) {
+          toast('error', e?.message ?? String(e));
+        }
+      }, 'ctx-copy')}
       {playlists.length > 0 && <div className="label mt-1 px-2">Ajouter à</div>}
       {playlists.map((p) => item(`♫ ${p.name}`, async () => { await call('playlist.add', { id: p.id, track_ids: menu.ids }); toast('success', `Ajouté à ${p.name}`); refresh(); }, `ctx-pl-${p.name}`))}
       <div className="my-1 h-px bg-ink-600" />
@@ -581,7 +590,7 @@ function Explorer() {
 export const Library = memo(function Library() {
   const view = useLibrary((s) => s.view);
   return (
-    <div className="panel flex min-h-0 flex-1 overflow-hidden" data-testid="library">
+    <div className="panel flex min-h-[380px] flex-1 overflow-hidden" data-testid="library">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         {view === 'tracks' ? (

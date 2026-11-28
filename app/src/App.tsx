@@ -68,7 +68,7 @@ export default function App() {
   return (
     <div className="flex h-full flex-col" data-testid="app">
       <TopBar />
-      <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
+      <div className="scroll-thin flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
         <div className="flex shrink-0 gap-2">
           <DeckHeader deck={0} />
           <DeckHeader deck={1} />

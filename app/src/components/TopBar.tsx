@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from 'react';
-import { bridge } from '../lib/engine';
+import { bridge, isWeb } from '../lib/engine';
 import { useEngine } from '../store/engine';
 import { useUi } from '../store/ui';
 
@@ -10,6 +10,44 @@ function Clock() {
     return () => clearInterval(id);
   }, []);
   return <span className="lcd text-[13px] text-ink-200">{t.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>;
+}
+
+let deferredPrompt: any = null;
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    window.dispatchEvent(new Event('nexus:installable'));
+  });
+}
+
+/** "Install the app" button (web edition, Chrome / Edge). */
+export function InstallButton({ className = '' }: { className?: string }) {
+  const [can, setCan] = useState(!!deferredPrompt);
+  const standalone = typeof window !== 'undefined' && window.matchMedia?.('(display-mode: standalone)').matches;
+  useEffect(() => {
+    const h = () => setCan(true);
+    window.addEventListener('nexus:installable', h);
+    window.addEventListener('appinstalled', () => setCan(false));
+    return () => window.removeEventListener('nexus:installable', h);
+  }, []);
+  if (!isWeb || standalone || !can) return null;
+  return (
+    <button
+      className={`btn on ${className}`}
+      style={{ ['--accent' as any]: 'var(--color-turq)' }}
+      onClick={async () => {
+        deferredPrompt?.prompt();
+        await deferredPrompt?.userChoice;
+        deferredPrompt = null;
+        setCan(false);
+      }}
+      data-testid="install-app"
+      title="Installer NEXUS DJ comme une application (fenêtre dédiée, icône sur le bureau et dans le menu Démarrer)"
+    >
+      ⬇ Installer l’application
+    </button>
+  );
 }
 
 export const TopBar = memo(function TopBar() {
@@ -42,6 +80,10 @@ export const TopBar = memo(function TopBar() {
       {pending > 0 && <span className="text-[11px] text-turq">Analyse : {pending} en attente</span>}
       {midi.length > 0 && <span className="text-[11px] text-ink-300" title={midi.join(', ')}>MIDI ● {midi.length}</span>}
       <div className="flex-1" />
+      <button className="btn btn-ghost" onClick={() => document.querySelector('[data-testid=library]')?.scrollIntoView({ behavior: 'smooth', block: 'end' })} title="Aller à la bibliothèque" data-testid="goto-library">
+        ♫ Bibliothèque
+      </button>
+      <InstallButton />
       <Clock />
       <button className="btn btn-ghost" onClick={() => bridge.toggleFullscreen()} title="Plein écran (F11)">{fullscreen ? '⤡' : '⤢'}</button>
       <button className="btn" onClick={() => openSettings()} data-testid="open-settings">⚙ Paramètres</button>

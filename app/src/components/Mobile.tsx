@@ -14,11 +14,12 @@ import { JogWheel } from './JogWheel';
 import { Mixer } from './Mixer';
 import { WaveformStack } from './Waveforms';
 import { FxUnit } from './Fx';
+import { InstallButton } from './TopBar';
 
 export function useIsMobile() {
-  const [m, setM] = useState(() => typeof window !== 'undefined' && window.innerWidth < 900);
+  const [m, setM] = useState(() => typeof window !== 'undefined' && window.innerWidth < 1100);
   useEffect(() => {
-    const h = () => setM(window.innerWidth < 900);
+    const h = () => setM(window.innerWidth < 1100);
     window.addEventListener('resize', h);
     return () => window.removeEventListener('resize', h);
   }, []);
@@ -191,6 +192,7 @@ export function MobileLayout() {
         <div className="h-5 w-5 rounded-md" style={{ background: 'conic-gradient(from 200deg, #2f7bff, #a855f7, #14e0c8, #2f7bff)' }} />
         <span className="text-[13px] font-black tracking-[0.16em] text-white">NEXUS<span className="text-electric">DJ</span></span>
         <div className="flex-1" />
+        <InstallButton className="!h-7 !px-2 !text-[10px]" />
         <button className="btn btn-ghost !h-7" onClick={() => useUi.getState().openSettings()}>⚙</button>
       </div>
       <div className={`min-h-0 flex-1 overflow-y-auto p-2 ${tab === 'mix' ? '' : 'hidden'}`}>

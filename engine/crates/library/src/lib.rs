@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 pub use cues::{HotCue, SavedLoop};
 pub use playlists::Playlist;
 pub use query::{SortSpec, Source, TrackQuery, TrackRow};
-pub use scan::{ScanProgress, ScanReport};
+pub use scan::{CopyMode, ScanProgress, ScanReport};
 pub use volumes::VolumeInfo;
 
 pub fn now() -> i64 {

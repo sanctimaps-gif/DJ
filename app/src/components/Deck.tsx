@@ -370,10 +370,10 @@ export const DeckControls = memo(function DeckControls({ deck }: { deck: number 
   );
   return (
     <div className="panel flex min-w-0 flex-1 flex-col gap-2 p-2" onPointerDown={() => useUi.setState({ focusedDeck: deck })} data-testid={`deck-${deck}`}>
-      <div className={`flex items-start justify-between gap-2 ${mirror ? 'flex-row-reverse' : ''}`}>
+      <div className={`flex flex-wrap items-start justify-between gap-2 ${mirror ? 'flex-row-reverse' : ''}`}>
         {side}
         {jog}
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[290px] flex-1">
           <FxUnit unit={deck} />
         </div>
       </div>

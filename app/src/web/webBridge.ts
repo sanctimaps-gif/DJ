@@ -142,6 +142,8 @@ export class WebBridge implements NexusBridge {
     const [tracks, kv] = await Promise.all([idb.all<WTrack>('tracks'), this.loadKv()]);
     for (const t of tracks) this.tracks.set(t.id, t);
     void kv;
+    // Ask the browser to keep the stored music (not evicted under storage pressure).
+    void navigator.storage?.persist?.().catch(() => false);
     const ctx = new AudioContext({ latencyHint: 'interactive' });
     this.ctx = ctx;
     const bytes = await (await fetch(this.url('nexus_web.wasm'))).arrayBuffer();
@@ -958,6 +960,11 @@ export class WebBridge implements NexusBridge {
         this.saveKv('history');
         return { removed };
       }
+      case 'library.copy_to_app':
+        // Web edition: imported audio is always stored inside the browser.
+        return { copied: (a.ids ?? []).length, errors: [] };
+      case 'library.music_dir':
+        return 'stockage du navigateur';
       case 'library.check_missing':
         return { missing: 0, restored: 0 };
       case 'library.relocate':
