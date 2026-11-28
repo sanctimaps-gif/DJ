@@ -2,4 +2,18 @@
 name = "nexus-library"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+description = "NEXUS DJ music library: SQLite storage, scanning, playlists, cues, removable volumes"
 [dependencies]
+rusqlite = { version = "0.32", features = ["bundled", "backup"] }
+sysinfo = { version = "0.32", default-features = false, features = ["disk"] }
+walkdir = "2"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+log.workspace = true
+nexus-media.workspace = true
+nexus-analysis.workspace = true
+[dev-dependencies]
+tempfile.workspace = true
