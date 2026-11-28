@@ -1,0 +1,5 @@
+[package]
+name = "nexus-analysis"
+version.workspace = true
+edition.workspace = true
+[dependencies]

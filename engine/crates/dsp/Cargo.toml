@@ -1,0 +1,10 @@
+[package]
+name = "nexus-dsp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "NEXUS DJ real-time DSP primitives (EQ, filters, effects, limiter, time-stretch)"
+
+[dependencies]
+
+[dev-dependencies]

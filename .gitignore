@@ -1,0 +1,15 @@
+# Rust
+engine/target/
+# Node / Electron
+node_modules/
+app/dist/
+app/dist-electron/
+app/release/
+app/resources/bin/
+*.log
+.DS_Store
+Thumbs.db
+# test outputs
+app/test-results/
+app/playwright-report/
+coverage/

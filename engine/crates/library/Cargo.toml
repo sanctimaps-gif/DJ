@@ -1,0 +1,5 @@
+[package]
+name = "nexus-library"
+version.workspace = true
+edition.workspace = true
+[dependencies]
