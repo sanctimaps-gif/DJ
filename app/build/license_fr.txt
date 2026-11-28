@@ -1,0 +1,14 @@
+NEXUS DJ 1.0 Professional Edition
+
+Licence d'utilisation — version préliminaire.
+
+Ce logiciel est fourni « en l'état », sans garantie d'aucune sorte. L'éditeur
+ne saurait être tenu responsable d'une perte de données, d'une interruption de
+service ou d'un dommage matériel lié à l'utilisation du logiciel, notamment en
+situation de prestation publique.
+
+NEXUS DJ ne modifie ni ne supprime jamais vos fichiers audio : la bibliothèque
+ne stocke que des références vers leur emplacement d'origine.
+
+Composants tiers : voir le fichier THIRD_PARTY_LICENSES.md fourni avec le
+logiciel (Electron, React, Symphonia, CPAL, SQLite, etc.).

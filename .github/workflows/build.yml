@@ -1,0 +1,103 @@
+name: build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  engine-tests:
+    name: Engine tests (Rust)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: engine }
+      - name: cargo test
+        working-directory: engine
+        run: cargo test --workspace --release
+
+  app-tests:
+    name: App tests (Vitest + E2E Electron)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev xvfb
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: engine }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - working-directory: app
+        run: |
+          npm ci
+          npm i --no-save playwright@1.55.0
+          npm run typecheck
+          npm test
+          npm run build:engine
+          npm run build
+          xvfb-run -a npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: e2e-results, path: app/test-results }
+
+  windows:
+    name: Windows installer (NSIS)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: engine }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - name: Build
+        working-directory: app
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
+        run: |
+          npm ci
+          npm run build:engine
+          npm run build
+          npx electron-builder --win nsis zip --x64 -c.win.signAndEditExecutable=true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexus-dj-windows
+          path: |
+            app/release/*.exe
+            app/release/*.zip
+
+  macos:
+    name: macOS DMG (arm64 + x64)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "aarch64-apple-darwin,x86_64-apple-darwin" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: engine }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - name: Build universal engine
+        working-directory: engine
+        run: |
+          cargo build --release -p nexus-engine --target aarch64-apple-darwin
+          cargo build --release -p nexus-engine --target x86_64-apple-darwin
+          mkdir -p ../app/resources/bin
+          lipo -create -output ../app/resources/bin/nexus-engine target/aarch64-apple-darwin/release/nexus-engine target/x86_64-apple-darwin/release/nexus-engine
+          chmod +x ../app/resources/bin/nexus-engine
+      - name: Build DMG (unsigned)
+        working-directory: app
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
+        run: |
+          npm ci
+          npm run build
+          npx electron-builder --mac dmg --arm64 --x64 -c.mac.identity=null
+      - uses: actions/upload-artifact@v4
+        with: { name: nexus-dj-macos, path: app/release/*.dmg }

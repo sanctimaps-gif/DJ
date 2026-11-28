@@ -1,0 +1,65 @@
+appId: app.nexusdj.professional
+productName: NEXUS DJ
+copyright: Copyright © 2026 NEXUS DJ Team
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**
+  - dist-electron/**
+  - package.json
+  - "!**/*.map"
+asar: true
+win:
+  extraResources:
+    - from: resources/bin
+      to: bin
+      filter: ["nexus-engine.exe"]
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.png
+  # Executable metadata editing requires Wine when building from Linux; CI on
+  # Windows runners can turn this back on (and add code signing).
+  signAndEditExecutable: false
+  artifactName: NEXUS-DJ-${version}-win-${arch}.${ext}
+nsis:
+  artifactName: NEXUS-DJ-Setup-${version}-${arch}.${ext}
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: NEXUS DJ
+  license: build/license_fr.txt
+  installerLanguages: [fr_FR, en_US]
+  language: "1036"
+  deleteAppDataOnUninstall: false
+mac:
+  extraResources:
+    - from: resources/bin
+      to: bin
+      filter: ["nexus-engine"]
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  icon: build/icon.png
+  category: public.app-category.music
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  extendInfo:
+    NSMicrophoneUsageDescription: "NEXUS DJ n'enregistre pas le micro ; requis par certains pilotes audio."
+  artifactName: NEXUS-DJ-${version}-${arch}.${ext}
+dmg:
+  title: NEXUS DJ ${version}
+linux:
+  extraResources:
+    - from: resources/bin
+      to: bin
+      filter: ["nexus-engine"]
+  target: [AppImage]
+  icon: build/icon.png
+  category: Audio
+  artifactName: NEXUS-DJ-${version}-${arch}.${ext}
+publish: null

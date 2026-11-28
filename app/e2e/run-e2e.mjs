@@ -40,9 +40,11 @@ const assert = (c, m) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-e2e-'));
+// NEXUS_E2E_EXECUTABLE=release/linux-unpacked/nexus-dj tests the *packaged* app.
+const packaged = process.env.NEXUS_E2E_EXECUTABLE;
 const app = await _electron.launch({
-  executablePath: electronPath,
-  args: [appDir, '--no-sandbox'],
+  executablePath: packaged ? path.resolve(appDir, packaged) : electronPath,
+  args: packaged ? ['--no-sandbox'] : [appDir, '--no-sandbox'],
   env: { ...process.env, NEXUS_NULL_AUDIO: '1', NEXUS_TEST_MODE: '1', NEXUS_USER_DATA: userData },
 });
 const page = await app.firstWindow();
