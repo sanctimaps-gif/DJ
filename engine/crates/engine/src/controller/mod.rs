@@ -95,6 +95,9 @@ pub struct Controller {
     analysis_opts: AnalysisOptions,
     fx_state: [[FxState; rt::FX_SLOTS]; NUM_DECKS],
     recording: Option<Recording>,
+    /// Last LSB of 14-bit controls, keyed by (channel, msb cc).
+    cc_lsb: std::collections::HashMap<(u8, u8), u8>,
+    midi_profile: String,
 }
 
 struct Recording {
@@ -270,6 +273,8 @@ impl Controller {
             analysis_opts,
             fx_state: Default::default(),
             recording: None,
+            cc_lsb: Default::default(),
+            midi_profile: String::new(),
         };
         c.open_audio(audio_cfg);
         if opts.midi {
@@ -658,6 +663,16 @@ impl Controller {
             if !added.is_empty() || !removed.is_empty() {
                 self.out.event("midi.devices", json!({"connected": m.connected(), "added": added, "removed": removed}));
             }
+            // Built-in profile (e.g. Pioneer DDJ-400) when no personal mapping exists.
+            if self.midi_map.is_empty() || !self.midi_profile.is_empty() {
+                for port in &added {
+                    if let Some((name, map)) = crate::midi::builtin_for(port) {
+                        self.midi_map = map;
+                        self.midi_profile = name.clone();
+                        self.out.event("midi.profile", json!({"name": name, "port": port}));
+                    }
+                }
+            }
         }
     }
 
@@ -667,10 +682,25 @@ impl Controller {
             self.out.event("midi.message", json!({"port": port, "message": msg}));
             return;
         }
+        // 14-bit controls: remember LSBs (cc 0x20..0x3F) of mapped MSBs.
+        if msg.kind == crate::midi::MsgKind::Cc && (0x20..0x40).contains(&msg.data1) {
+            let msb = msg.data1 - 0x20;
+            if self.midi_map.iter().any(|e| e.msb14 && e.kind == "cc" && e.channel == msg.channel && e.data1 == msb) {
+                self.cc_lsb.insert((msg.channel, msb), msg.value);
+                return;
+            }
+        }
         let matches: Vec<MappingEntry> = self.midi_map.iter().filter(|e| e.matches(&msg)).cloned().collect();
         for e in matches {
-            let v = crate::midi::value_for(&e, &msg);
-            handlers::midi_action(self, &e.action, v);
+            let mut v = crate::midi::value_for(&e, &msg);
+            if e.msb14 {
+                if let crate::midi::ActionValue::Absolute(_) = v {
+                    let lsb = *self.cc_lsb.get(&(msg.channel, msg.data1)).unwrap_or(&0) as f32;
+                    let x = ((msg.value as f32) * 128.0 + lsb) / 16383.0;
+                    v = crate::midi::ActionValue::Absolute(if e.invert { 1.0 - x } else { x }.clamp(0.0, 1.0));
+                }
+            }
+            handlers::midi_action(self, &e.action, v, e.scale.unwrap_or(1.0 / 128.0));
         }
     }
 }

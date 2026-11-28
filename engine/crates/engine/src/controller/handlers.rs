@@ -766,6 +766,7 @@ impl Controller {
                     return Some(Err(ProtoError::bad("mapping too large")));
                 }
                 self.midi_map = map.clone();
+                self.midi_profile.clear();
                 let v = serde_json::to_value(&map).unwrap_or(Value::Null);
                 lib_async!(move |l: &mut nexus_library::Library| -> anyhow::Result<Value> {
                     l.set_setting("midi.mapping", &v)?;
@@ -773,6 +774,7 @@ impl Controller {
                 })
             }
             "midi.get_mapping" => Some(Ok(serde_json::to_value(&self.midi_map).unwrap_or(Value::Null))),
+            "midi.builtin" => Some(Ok(json!(crate::midi::BUILTIN_PROFILES.iter().filter_map(|p| serde_json::from_str::<Value>(p).ok()).collect::<Vec<_>>()))),
             "midi.profiles" => lib_async!(|l: &mut nexus_library::Library| -> anyhow::Result<Value> { Ok(serde_json::to_value(l.midi_profiles()?)?) }),
             "midi.save_profile" => {
                 let name = t!(a.string("name", 120));
@@ -824,7 +826,7 @@ fn browse(p: &std::path::Path) -> PResult<Value> {
 }
 
 /// Executes a mapped MIDI action.
-pub(crate) fn midi_action(c: &mut Controller, action: &str, v: ActionValue) {
+pub(crate) fn midi_action(c: &mut Controller, action: &str, v: ActionValue, scale: f64) {
     let parts: Vec<&str> = action.split('.').collect();
     let pressed = matches!(v, ActionValue::Pressed(true));
     let absf = |v: ActionValue| match v {
@@ -853,17 +855,17 @@ pub(crate) fn midi_action(c: &mut Controller, action: &str, v: ActionValue) {
                 ["keylock"] if pressed => c.send(Command::SetKeylock { deck, on: !ds.map(|s| s.keylock).unwrap_or(false) }),
                 ["pfl"] if pressed => {
                     let on = !st.map(|s| s.mixer.pfl[deck]).unwrap_or(false);
+                    c.out.event("midi.control", json!({"action": action, "value": if on { 1.0 } else { 0.0 }}));
                     c.send(Command::SetPfl { ch: deck, on })
                 }
                 ["jog"] => {
                     if let Some(r) = rel(v) {
-                        // 128 ticks per revolution is typical for DJ controllers.
-                        c.send(Command::JogMove { deck, revolutions: r as f64 / 128.0 })
+                        c.send(Command::JogMove { deck, revolutions: r as f64 * scale })
                     }
                 }
                 ["jog_search"] => {
                     if let Some(r) = rel(v) {
-                        c.send(Command::JogSearch { deck, revolutions: r as f64 / 128.0 })
+                        c.send(Command::JogSearch { deck, revolutions: r as f64 * scale })
                     }
                 }
                 ["jog_touch"] => {
@@ -931,6 +933,19 @@ pub(crate) fn midi_action(c: &mut Controller, action: &str, v: ActionValue) {
                     }
                 }
                 ["load"] if pressed => c.out.event("midi.action", json!({"action": action})),
+                ["start"] if pressed => c.send(Command::Seek { deck, pos: 0.0 }),
+                ["slip"] if pressed => c.send(Command::SetSlip { deck, on: !ds.map(|s| s.slip).unwrap_or(false) }),
+                ["brake"] if pressed => c.send(Command::Brake { deck, seconds: 1.5 }),
+                ["loop", b] if pressed => {
+                    if let Ok(beats) = b.parse::<f64>() {
+                        c.send(Command::AutoLoop { deck, beats })
+                    }
+                }
+                ["jump", b] if pressed => {
+                    if let Ok(beats) = b.parse::<f64>() {
+                        c.send(Command::BeatJump { deck, beats })
+                    }
+                }
                 _ => {}
             }
         }
@@ -962,7 +977,11 @@ pub(crate) fn midi_action(c: &mut Controller, action: &str, v: ActionValue) {
                 }
             }
         }
-        ["browser", _] => c.out.event("midi.action", json!({"action": action, "delta": rel(v).unwrap_or(0)})),
+        ["browser", _] => {
+            if !matches!(v, ActionValue::Pressed(false)) {
+                c.out.event("midi.action", json!({"action": action, "delta": rel(v).unwrap_or(0)}))
+            }
+        }
         _ => {}
     }
     // Let the UI reflect hardware moves (faders/knobs).

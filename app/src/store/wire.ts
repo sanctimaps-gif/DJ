@@ -121,8 +121,21 @@ export function wire() {
         for (const p of data.added ?? []) ui().toast('info', `Contrôleur MIDI connecté : ${p}`);
         for (const p of data.removed ?? []) ui().toast('warning', `Contrôleur MIDI déconnecté : ${p}`);
         break;
+      case 'midi.profile':
+        ui().toast('success', `Profil intégré « ${data.name} » activé pour ${data.port} — le contrôleur pilote NEXUS DJ.`, 6000);
+        break;
+      case 'web.notice':
+        ui().toast(data.level, data.text, 9000);
+        break;
+      case 'audio.changed':
+        useEngine.setState({ audio: data.info });
+        break;
       case 'midi.action':
         if (data.action?.endsWith('.load')) loadSelected(data.action.startsWith('deck.a') ? 0 : 1);
+        if (data.action === 'browser.load_focused') {
+          const st = eng().status;
+          loadSelected(st?.decks[0]?.playing && !st?.decks[1]?.playing ? 1 : 0);
+        }
         if (data.action === 'browser.scroll' || data.action === 'browser.down' || data.action === 'browser.up') moveSelection(data.action === 'browser.up' ? -1 : data.delta || 1);
         break;
       case 'midi.control':
@@ -173,6 +186,11 @@ function moveSelection(delta: number) {
 function applyMidiControl(action: string, v: number) {
   const m = /^deck\.([ab])\.(eq_high|eq_mid|eq_low|gain|filter|volume)$/.exec(action);
   const e = useEngine.getState();
+  const p = /^deck\.([ab])\.pfl$/.exec(action);
+  if (p) {
+    e.setMixer('pfl', v > 0.5, p[1] === 'a' ? 0 : 1);
+    return;
+  }
   if (m) {
     const ch = m[1] === 'a' ? 0 : 1;
     const key = ({ eq_high: 'high', eq_mid: 'mid', eq_low: 'low', gain: 'gain', filter: 'filter', volume: 'volume' } as const)[m[2] as 'eq_high'];

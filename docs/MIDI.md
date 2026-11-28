@@ -2,7 +2,29 @@
 
 NEXUS DJ détecte les ports d’entrée MIDI au démarrage et toutes les 3 secondes (branchement à chaud). Tous les ports détectés sont ouverts. Les messages sont traités dans le moteur natif, sans passer par l’interface, pour une latence minimale.
 
-> Aucun modèle de contrôleur n’est « certifié » : NEXUS DJ n’a pas encore été validé sur un contrôleur physique. Les mappings se créent par apprentissage ou s’importent.
+**Version web (site)** : le même système fonctionne dans le navigateur grâce à Web MIDI — **Microsoft Edge ou Google Chrome** (Firefox et Safari ne le permettent pas ou mal). Au premier chargement, le navigateur demande « Autoriser l’accès aux appareils MIDI » : répondez **Autoriser**. Le branchement à chaud est géré.
+
+## Pioneer DDJ-400 (profil intégré)
+
+Branchez la DDJ-400 en USB : le profil « Pioneer DDJ-400 » s’active tout seul (message « Profil intégré activé »), dans l’application comme sur le site.
+
+| Contrôleur | NEXUS DJ |
+|---|---|
+| PLAY/PAUSE, CUE, ◀ (retour début), BEAT SYNC (Shift + BEAT SYNC = MASTER / sync lock) | Platine correspondante |
+| Jog : dessus = scratch, bord = pitch bend, Shift + jog = recherche rapide | Jog |
+| Tempo (14 bits), Trim, EQ Hi/Mid/Low, Volume (14 bits), Filtre CFX, bouton CUE casque | Platine / mixer |
+| Crossfader (14 bits) | Crossfader |
+| LOOP IN / OUT / RELOOP-EXIT, ½X / 2X, 4 BEAT | Boucles |
+| Pads HOT CUE (Shift + pad = effacer), BEAT LOOP (¼ à 32 temps), BEAT JUMP (±1, ±2, ±4, ±8) | Pads |
+| Encodeur BROWSE (tourner = sélection, appuyer = charger), LOAD A / LOAD B | Bibliothèque |
+
+**Voyants** : PLAY, CUE, SYNC, casque, boucles et pads (hot cues posés, boucle active) s’allument selon l’état du logiciel.
+
+**Son par la DDJ-400** : la DDJ-400 a sa propre carte son (Master sur les sorties 1/2, casque sur 3/4).
+- Application desktop : Paramètres → Audio → périphérique « DDJ-400 », Master 1/2, casque 3/4.
+- Site : le son est envoyé automatiquement vers la sortie « DDJ-400 » si le navigateur en révèle le nom ; sinon Paramètres → Audio → **Afficher les noms des sorties audio** puis choisir la DDJ-400 (Edge/Chrome demandent alors une autorisation « micro » uniquement pour dévoiler les noms des cartes son). Si Windows présente la carte en 4 canaux, le casque est séparé (préécoute réelle) ; si elle n’apparaît qu’en stéréo, utilisez le mode **Split** du mixer. Autre solution : choisir la DDJ-400 comme sortie par défaut de Windows.
+
+> Honnêteté : ce profil a été écrit d’après la table MIDI publiée de la DDJ-400 et testé avec des messages MIDI simulés (tests automatiques), pas encore avec une DDJ-400 physique. Si une commande ne répond pas ou est inversée (ex. sens du fader de tempo), corrigez-la par apprentissage (ci-dessous) et enregistrez le profil.
 
 ## Apprentissage (MIDI learn)
 
@@ -20,7 +42,9 @@ Pour chaque platine (`a` ou `b`) : `deck.a.play`, `cue`, `sync`, `sync_lock`, `k
 
 Effets : `fx.a.1.on`, `fx.a.1.wet`, `fx.a.1.p1` (slots 1 à 3, platines a/b).
 
-Mixer et navigation : `mixer.crossfader`, `mixer.master`, `mixer.cue_mix`, `mixer.headphone`, `browser.scroll` (encodeur), `browser.up`, `browser.down`.
+Aussi : `start` (retour au début), `slip`, `brake`, `loop.0.25` … `loop.32` (boucle de N temps), `jump.-8` … `jump.8` (saut de N temps).
+
+Mixer et navigation : `mixer.crossfader`, `mixer.master`, `mixer.cue_mix`, `mixer.headphone`, `browser.scroll` (encodeur), `browser.up`, `browser.down`, `browser.load_focused` (charge la sélection sur la platine libre).
 
 ## Format d’un mapping (JSON)
 
@@ -41,9 +65,10 @@ Mixer et navigation : `mixer.crossfader`, `mixer.master`, `mixer.cue_mix`, `mixe
 
 ## Limites actuelles
 
-- Pas de retour LED (sortie MIDI) dans cette version.
+- Retour LED : boutons (notes) seulement, pour les entrées du mapping marquées `"led": true`.
 - Pas de « shift » matériel ni de mappings scriptés ; prévus via l’architecture (les actions sont des chaînes, extensibles dans `engine/crates/engine/src/controller/handlers.rs`).
-- Jog : la sensibilité est fixée à 128 crans par tour ; certains contrôleurs ont une résolution différente (le scratch sera plus ou moins rapide).
+- Jog : sensibilité par défaut 128 crans par tour, réglable par entrée avec `"scale"` (tours par cran ; DDJ-400 : 1/720).
+- Faders 14 bits : `"msb14": true` (MSB sur `data1`, LSB sur `data1 + 32`, convention Pioneer).
 
 ## Validation à faire avec un contrôleur réel
 

@@ -1,0 +1,372 @@
+// Web edition: DJ controllers through the Web MIDI API (Edge / Chrome).
+// Same mapping format and actions as the desktop engine (engine/src/midi.rs,
+// controller/handlers.rs), built-in Pioneer DDJ-400 profile, 14-bit faders,
+// jog scaling and LED feedback on the controller.
+import ddj400 from '../../../engine/crates/engine/profiles/pioneer-ddj-400.json';
+import { knobToEq } from '../lib/format';
+
+export interface MapEntry {
+  kind: 'note' | 'cc' | 'pitchbend';
+  channel: number;
+  data1: number;
+  action: string;
+  control?: 'button' | 'absolute' | 'relative_twos' | 'relative_offset';
+  invert?: boolean;
+  scale?: number;
+  msb14?: boolean;
+  led?: boolean;
+}
+
+const DECK_ACTIONS = [
+  'play', 'cue', 'start', 'sync', 'sync_lock', 'keylock', 'slip', 'brake', 'pfl', 'jog', 'jog_touch', 'jog_search', 'pitch', 'bend_up', 'bend_down',
+  'eq_high', 'eq_mid', 'eq_low', 'gain', 'filter', 'volume', 'loop_in', 'loop_out', 'loop_toggle', 'loop_halve', 'loop_double',
+  'auto_loop_4', 'auto_loop_8', 'beatjump_back', 'beatjump_fwd', 'load',
+];
+export const ACTIONS: string[] = [
+  ...['a', 'b'].flatMap((d) => [
+    ...DECK_ACTIONS.map((a) => `deck.${d}.${a}`),
+    ...[1, 2, 3, 4, 5, 6, 7, 8].flatMap((i) => [`deck.${d}.hotcue.${i}`, `deck.${d}.hotcue_delete.${i}`]),
+    ...[0.25, 0.5, 1, 2, 4, 8, 16, 32].map((b) => `deck.${d}.loop.${b}`),
+    ...[-8, -4, -2, -1, 1, 2, 4, 8].map((b) => `deck.${d}.jump.${b}`),
+    ...[1, 2, 3].flatMap((s) => [`fx.${d}.${s}.on`, `fx.${d}.${s}.wet`, `fx.${d}.${s}.p1`]),
+  ]),
+  'mixer.crossfader', 'mixer.master', 'mixer.cue_mix', 'mixer.headphone', 'browser.scroll', 'browser.up', 'browser.down', 'browser.load_focused',
+];
+
+export const BUILTIN = [ddj400 as { name: string; device_match: string; mapping: MapEntry[] }];
+
+type Req = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
+type Emit = (name: string, data: unknown) => void;
+
+interface Msg {
+  kind: 'note_on' | 'note_off' | 'cc' | 'pitch_bend';
+  channel: number;
+  data1: number;
+  value: number;
+  value14: number;
+}
+
+export function parseMidi(b: ArrayLike<number>): Msg | null {
+  const st = b[0] ?? 0;
+  const ch = st & 0x0f;
+  const d1 = b[1] ?? 0;
+  const d2 = b[2] ?? 0;
+  let kind: Msg['kind'];
+  switch (st & 0xf0) {
+    case 0x90:
+      kind = d2 === 0 ? 'note_off' : 'note_on';
+      break;
+    case 0x80:
+      kind = 'note_off';
+      break;
+    case 0xb0:
+      kind = 'cc';
+      break;
+    case 0xe0:
+      kind = 'pitch_bend';
+      break;
+    default:
+      return null;
+  }
+  return { kind, channel: ch, data1: kind === 'pitch_bend' ? 0 : d1, value: d2, value14: (d2 << 7) | d1 };
+}
+
+const kindOf = (m: Msg) => (m.kind === 'cc' ? 'cc' : m.kind === 'pitch_bend' ? 'pitchbend' : 'note');
+
+export class WebMidi {
+  access: any = null;
+  supported = typeof navigator !== 'undefined' && typeof (navigator as any).requestMIDIAccess === 'function';
+  learn = false;
+  mapping: MapEntry[] = [];
+  profileName = '';
+  private userMapping = false;
+  private connected = new Set<string>();
+  private lsb = new Map<string, number>();
+  private leds = new Map<string, boolean>();
+  private status: any = null;
+  private mixerPfl = [false, false];
+  private fxOn = [[false, false, false], [false, false, false]];
+
+  constructor(private req: Req, private emit: Emit, saved: MapEntry[] | undefined) {
+    if (saved && saved.length) {
+      this.mapping = saved;
+      this.userMapping = true;
+    }
+  }
+
+  async start() {
+    if (!this.supported || this.access) return;
+    try {
+      this.access = await (navigator as any).requestMIDIAccess({ sysex: false });
+    } catch (e) {
+      this.emit('midi.devices', { connected: [], added: [], removed: [], error: 'Accès MIDI refusé par le navigateur.' });
+      return;
+    }
+    this.access.onstatechange = () => this.refresh();
+    this.refresh();
+  }
+
+  ports(): string[] {
+    if (!this.access) return [];
+    return [...this.access.inputs.values()].map((i: any) => i.name as string);
+  }
+
+  private refresh() {
+    const now = new Set<string>();
+    for (const input of this.access.inputs.values()) {
+      if (input.state === 'disconnected') continue;
+      now.add(input.name);
+      input.onmidimessage = (e: any) => this.handle(e.data, input.name);
+    }
+    const added = [...now].filter((n) => !this.connected.has(n));
+    const removed = [...this.connected].filter((n) => !now.has(n));
+    this.connected = now;
+    if (!added.length && !removed.length) return;
+    this.emit('midi.devices', { connected: [...now], added, removed });
+    for (const port of added) {
+      const p = BUILTIN.find((b) => port.toLowerCase().includes(b.device_match.toLowerCase()));
+      if (p && (!this.userMapping || this.profileName)) {
+        this.mapping = p.mapping;
+        this.profileName = p.name;
+        this.leds.clear();
+        this.emit('midi.profile', { name: p.name, port });
+      }
+    }
+  }
+
+  setMapping(m: MapEntry[]) {
+    this.mapping = m;
+    this.userMapping = m.length > 0;
+    this.profileName = '';
+  }
+
+  /** Raw bytes from a port (or injected for tests). */
+  handle(bytes: ArrayLike<number>, port = 'inject') {
+    const m = parseMidi(bytes);
+    if (!m) return;
+    if (this.learn) {
+      this.emit('midi.message', { port, message: m });
+      return;
+    }
+    // 14-bit LSB (cc 0x20..0x3F) of a mapped MSB: remember and wait for the MSB.
+    if (m.kind === 'cc' && m.data1 >= 0x20 && m.data1 < 0x40) {
+      const msb = m.data1 - 0x20;
+      if (this.mapping.some((e) => e.msb14 && e.kind === 'cc' && e.channel === m.channel && e.data1 === msb)) {
+        this.lsb.set(`${m.channel}:${msb}`, m.value);
+        return;
+      }
+    }
+    for (const e of this.mapping) {
+      if (e.kind !== kindOf(m) || e.channel !== m.channel || (m.kind !== 'pitch_bend' && e.data1 !== m.data1)) continue;
+      void this.exec(e, m);
+    }
+  }
+
+  private value(e: MapEntry, m: Msg): { pressed?: boolean; abs?: number; rel?: number } {
+    switch (e.control ?? 'button') {
+      case 'button':
+        return { pressed: m.kind === 'note_on' || (m.kind === 'cc' && m.value >= 64) };
+      case 'absolute': {
+        let x = m.kind === 'pitch_bend' ? m.value14 / 16383 : m.value / 127;
+        if (e.msb14) x = (m.value * 128 + (this.lsb.get(`${m.channel}:${m.data1}`) ?? 0)) / 16383;
+        return { abs: Math.min(1, Math.max(0, e.invert ? 1 - x : x)) };
+      }
+      case 'relative_twos': {
+        const s = m.value >= 64 ? m.value - 128 : m.value;
+        return { rel: e.invert ? -s : s };
+      }
+      case 'relative_offset': {
+        const s = m.value - 64;
+        return { rel: e.invert ? -s : s };
+      }
+    }
+  }
+
+  private async exec(e: MapEntry, m: Msg) {
+    const v = this.value(e, m);
+    const parts = e.action.split('.');
+    const pressed = v.pressed === true;
+    const r = this.req;
+    const st = this.status;
+    if (parts[0] === 'deck') {
+      const deck = parts[1] === 'a' ? 0 : 1;
+      const ds = st?.decks?.[deck];
+      const what = parts[2];
+      const scale = e.scale ?? 1 / 128;
+      switch (what) {
+        case 'play':
+          if (pressed) return r('deck.play', { deck });
+          return;
+        case 'cue':
+          if (v.pressed !== undefined) return r('deck.cue', { deck, pressed: v.pressed });
+          return;
+        case 'start':
+          if (pressed) return r('deck.seek', { deck, pos: 0 });
+          return;
+        case 'sync':
+          if (pressed) return r('deck.sync', { deck });
+          return;
+        case 'sync_lock':
+          if (pressed) return r('deck.sync_lock', { deck, on: !ds?.sync_lock });
+          return;
+        case 'keylock':
+          if (pressed) return r('deck.keylock', { deck, on: !ds?.keylock });
+          return;
+        case 'slip':
+          if (pressed) return r('deck.slip', { deck, on: !ds?.slip });
+          return;
+        case 'brake':
+          if (pressed) return r('deck.brake', { deck, seconds: 1.5 });
+          return;
+        case 'pfl':
+          if (pressed) {
+            this.mixerPfl[deck] = !(st?.mixer?.pfl?.[deck] ?? this.mixerPfl[deck]);
+            this.emit('midi.control', { action: `deck.${parts[1]}.pfl`, value: this.mixerPfl[deck] ? 1 : 0 });
+            return r('mixer.set', { param: 'pfl', ch: deck, value: this.mixerPfl[deck] });
+          }
+          return;
+        case 'jog':
+          if (v.rel) return r('deck.jog', { deck, revolutions: v.rel * scale });
+          return;
+        case 'jog_search':
+          if (v.rel) return r('deck.jog_search', { deck, revolutions: v.rel * scale });
+          return;
+        case 'jog_touch':
+          if (v.pressed !== undefined) return r('deck.jog_touch', { deck, touched: v.pressed });
+          return;
+        case 'pitch':
+          if (v.abs !== undefined) return r('deck.pitch', { deck, pitch: (1 - 2 * v.abs) * (ds?.pitch_range ?? 0.08) });
+          return;
+        case 'bend_up':
+        case 'bend_down':
+          return r('deck.bend', { deck, amount: pressed ? (what === 'bend_up' ? 1 : -1) : 0 });
+        case 'eq_high':
+        case 'eq_mid':
+        case 'eq_low':
+        case 'gain':
+        case 'filter':
+        case 'volume': {
+          if (v.abs === undefined) return;
+          this.emit('midi.control', { action: e.action, value: v.abs });
+          const param = what === 'volume' ? 'volume' : what === 'filter' ? 'filter' : what;
+          const value = what === 'volume' ? v.abs : what === 'filter' ? v.abs * 2 - 1 : knobToEq(v.abs);
+          return r('mixer.set', { param, ch: deck, value });
+        }
+        case 'loop_in':
+        case 'loop_out':
+        case 'loop_toggle':
+          if (pressed) return r(`deck.${what}`, { deck });
+          return;
+        case 'loop_halve':
+          if (pressed) return r('deck.loop_scale', { deck, factor: 0.5 });
+          return;
+        case 'loop_double':
+          if (pressed) return r('deck.loop_scale', { deck, factor: 2 });
+          return;
+        case 'auto_loop_4':
+        case 'auto_loop_8':
+          if (pressed) return r('deck.auto_loop', { deck, beats: what === 'auto_loop_4' ? 4 : 8 });
+          return;
+        case 'beatjump_back':
+        case 'beatjump_fwd':
+          if (pressed) return r('deck.beat_jump', { deck, beats: what === 'beatjump_fwd' ? 4 : -4 });
+          return;
+        case 'loop':
+          if (pressed) return r('deck.auto_loop', { deck, beats: Number(parts.slice(3).join('.')) });
+          return;
+        case 'jump':
+          if (pressed) return r('deck.beat_jump', { deck, beats: Number(parts.slice(3).join('.')) });
+          return;
+        case 'hotcue': {
+          const slot = Number(parts[3]) - 1;
+          if (v.pressed !== undefined && slot >= 0 && slot < 8) return r('deck.hotcue', { deck, slot, action: v.pressed ? 'press' : 'release' });
+          return;
+        }
+        case 'hotcue_delete': {
+          const slot = Number(parts[3]) - 1;
+          if (pressed && slot >= 0 && slot < 8) return r('deck.hotcue', { deck, slot, action: 'delete' });
+          return;
+        }
+        case 'load':
+          if (pressed) this.emit('midi.action', { action: e.action });
+          return;
+      }
+      return;
+    }
+    if (parts[0] === 'fx' && parts.length === 4) {
+      const unit = parts[1] === 'a' ? 0 : 1;
+      const slot = Number(parts[2]) - 1;
+      const args: Record<string, unknown> = { unit, slot };
+      if (parts[3] === 'on' && pressed) {
+        this.fxOn[unit][slot] = !this.fxOn[unit][slot];
+        args.on = this.fxOn[unit][slot];
+      } else if ((parts[3] === 'wet' || parts[3] === 'p1') && v.abs !== undefined) args[parts[3]] = v.abs;
+      else return;
+      const state = await r('fx.set', args);
+      this.emit('fx.changed', state);
+      return;
+    }
+    if (parts[0] === 'mixer' && v.abs !== undefined) {
+      const param = { crossfader: 'crossfader', master: 'master', cue_mix: 'cue_mix', headphone: 'headphone' }[parts[1]];
+      if (!param) return;
+      this.emit('midi.control', { action: e.action, value: v.abs });
+      return r('mixer.set', { param, value: v.abs });
+    }
+    if (parts[0] === 'browser' && v.pressed !== false) {
+      this.emit('midi.action', { action: e.action, delta: v.rel ?? 1 });
+    }
+  }
+
+  /** LED feedback: lights the controller's buttons from the engine status. */
+  onStatus(st: any) {
+    this.status = st;
+    if (!this.access || !st) return;
+    const outs = [...this.access.outputs.values()].filter((o: any) => this.connected.has(o.name) || [...this.connected].some((n) => n.split(' ')[0] === String(o.name).split(' ')[0]));
+    if (!outs.length) return;
+    for (const e of this.mapping) {
+      if (!e.led || e.kind !== 'note') continue;
+      const parts = e.action.split('.');
+      if (parts[0] !== 'deck') continue;
+      const d = st.decks?.[parts[1] === 'a' ? 0 : 1];
+      if (!d) continue;
+      let on = false;
+      switch (parts[2]) {
+        case 'play':
+          on = d.playing;
+          break;
+        case 'cue':
+          on = d.loaded && !d.playing && Math.abs(d.position - d.cue_point) < 0.02;
+          break;
+        case 'sync':
+          on = d.sync_lock;
+          break;
+        case 'pfl':
+          on = !!st.mixer?.pfl?.[parts[1] === 'a' ? 0 : 1];
+          break;
+        case 'loop_in':
+        case 'loop_out':
+        case 'loop_toggle':
+          on = d.loop_active;
+          break;
+        case 'hotcue':
+          on = d.hot_cues?.[Number(parts[3]) - 1] != null;
+          break;
+        case 'loop': {
+          const len = d.bpm > 0 && d.loop_end > d.loop_start ? ((d.loop_end - d.loop_start) * d.bpm) / 60 : 0;
+          on = d.loop_active && Math.abs(len - Number(parts.slice(3).join('.'))) < 0.01;
+          break;
+        }
+      }
+      const key = `${e.channel}:${e.data1}`;
+      if (this.leds.get(key) === on) continue;
+      this.leds.set(key, on);
+      for (const o of outs) {
+        try {
+          o.send([0x90 | e.channel, e.data1, on ? 0x7f : 0x00]);
+        } catch {
+          /* port gone */
+        }
+      }
+    }
+  }
+}

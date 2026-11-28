@@ -7,6 +7,7 @@ class NexusProcessor extends AudioWorkletProcessor {
     this.ex = new WebAssembly.Instance(new WebAssembly.Module(bytes), {}).exports;
     this.ex.nx_engine_new(sampleRate);
     this.quanta = 0;
+    this.cueOut = false;
     this.port.onmessage = (e) => this.onMessage(e.data);
     this.port.postMessage({ t: 'ready', sampleRate });
   }
@@ -16,6 +17,9 @@ class NexusProcessor extends AudioWorkletProcessor {
   onMessage(m) {
     const ex = this.ex;
     switch (m.t) {
+      case 'cue_out':
+        this.cueOut = !!m.on;
+        break;
       case 'cmd':
         ex.nx_cmd(m.op, m.d ?? 0, m.a ?? 0, m.b ?? 0, m.c ?? 0);
         break;
@@ -41,9 +45,19 @@ class NexusProcessor extends AudioWorkletProcessor {
     const out = outputs[0];
     const n = out[0].length;
     const p = this.ex.nx_render(n);
-    const buf = this.f32(p, 2 * n);
+    const buf = this.f32(p, 4 * n);
     out[0].set(buf.subarray(0, n));
     if (out[1]) out[1].set(buf.subarray(n, 2 * n));
+    // Channels 3/4 = headphone cue (4-channel controller sound cards, e.g. DDJ-400).
+    if (out[3]) {
+      if (this.cueOut) {
+        out[2].set(buf.subarray(2 * n, 3 * n));
+        out[3].set(buf.subarray(3 * n, 4 * n));
+      } else {
+        out[2].fill(0);
+        out[3].fill(0);
+      }
+    }
     if (++this.quanta % 10 === 0) {
       const len = this.ex.nx_status_json();
       if (len) {

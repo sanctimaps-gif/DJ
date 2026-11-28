@@ -76,3 +76,9 @@ L’environnement de développement ne dispose ni de carte son, ni de clé USB p
 5. Contrôleur MIDI : apprentissage, jog (sensibilité), latence.
 6. Session de 2 heures sur machine cible (dérive mémoire, charge DSP).
 7. Installateur NSIS sur Windows 10 et 11 ; DMG sur macOS Intel et Apple Silicon.
+
+## Contrôleur DDJ-400 (version web, MIDI simulé)
+
+`node app/e2e/web-midi-e2e.mjs <dossierSortie>` (site servi sur http://127.0.0.1:8765/web/) : remplace Web MIDI et la sortie audio du navigateur par une fausse DDJ-400 et vérifie la détection du profil, la sortie 4 canaux, LOAD, PLAY + voyant, tempo 14 bits, mixer, hot cue + voyant, boucle, scratch au jog (11 tests). Côté desktop : `cargo test -p nexus-engine --test protocol` (`ddj400_profile_drives_the_engine`).
+
+À valider sur l’ppareil réel : sens du fader de tempo, sensibilité du jog, voyants, nombre de canaux de la carte son vus par Windows.

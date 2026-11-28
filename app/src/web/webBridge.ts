@@ -10,6 +10,7 @@
 // Hardware-specific features (separate headphone output, USB volume
 // management, MIDI) are reported as unavailable instead of being faked.
 
+import { WebMidi, BUILTIN, ACTIONS, type MapEntry } from './webMidi';
 import type { NexusBridge } from '../lib/engine';
 import type { AnalysisRecord, HotCue, Playlist, SavedLoop, SortSpec, TrackQuery, TrackRow } from '../lib/types';
 import { camelotToKeyName, parseCamelot } from '../lib/harmonic';
@@ -130,6 +131,8 @@ export class WebBridge implements NexusBridge {
   private recChunks: Blob[] = [];
   private recStart = 0;
   private fsRoots: { id: number; name: string; handle: any }[] = [];
+  midi: WebMidi | null = null;
+  private sink = { id: '', label: 'Navigateur — sortie audio par défaut', channels: 2, cue: false };
 
   constructor() {
     void this.init().catch((e) => {
@@ -153,10 +156,15 @@ export class WebBridge implements NexusBridge {
     this.ctx = ctx;
     const bytes = await (await fetch(this.url('nexus_web.wasm'))).arrayBuffer();
     await ctx.audioWorklet.addModule(this.url('nexus-worklet.js'));
-    const node = new AudioWorkletNode(ctx, 'nexus-engine', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { bytes } });
+    const node = new AudioWorkletNode(ctx, 'nexus-engine', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [4], processorOptions: { bytes } });
+    // Channels 1/2 = master, 3/4 = headphone cue (only sent to 4-channel sound cards).
+    ctx.destination.channelInterpretation = 'discrete';
     node.connect(ctx.destination);
     try {
       this.recDest = ctx.createMediaStreamDestination();
+      this.recDest.channelCount = 2;
+      this.recDest.channelCountMode = 'explicit';
+      this.recDest.channelInterpretation = 'discrete';
       node.connect(this.recDest);
     } catch {
       /* recording unavailable */
@@ -182,8 +190,13 @@ export class WebBridge implements NexusBridge {
       this.emit('web.audio_state', { state: ctx.state });
     };
     this.audioState = ctx.state;
+    // DJ controllers (Web MIDI: Edge / Chrome / Opera).
+    this.midi = new WebMidi((c, args) => this.request(c, args), (n, d) => this.onMidiEvent(n, d), this.settings['midi.mapping'] as MapEntry[] | undefined);
+    void this.midi.start();
+    const savedSink = this.settings['web.sink'] as { id: string; label: string } | undefined;
+    if (savedSink?.id) void this.setSink(savedSink.id, savedSink.label, 'restore');
     // Default FX kinds (same as the UI defaults).
-    this.readyInfo = { version: '1.0.0-web', protocol: 1, audio: this.audioInfo(), library: this.stats(), midi_ports: [] };
+    this.readyInfo = { version: '1.0.0-web', protocol: 1, audio: this.audioInfo(), library: this.stats(), midi_ports: this.midi?.ports() ?? [] };
     this.emit('ready', this.readyInfo);
     this.stateHandlers.forEach((h) => h('ready', ''));
     this.emit('volumes.changed', { volumes: [], mounted: [], unmounted: [], initial: true });
@@ -214,15 +227,17 @@ export class WebBridge implements NexusBridge {
     return {
       backend: 'webaudio',
       host: 'Web Audio',
-      device: 'Navigateur — sortie audio par défaut',
+      device: this.sink.label,
       sample_rate: sr,
       buffer_size: 128,
-      channels: 2,
+      channels: this.sink.channels,
       latency_ms: lat || (128 / sr) * 1000,
       sample_format: 'F32',
-      cue_available: false,
-      cue_device: '',
-      cue_message: 'Version web : le navigateur n’offre qu’une seule sortie stéréo, la préécoute casque séparée n’est pas disponible (utilisez Split ou l’application desktop).',
+      cue_available: this.sink.cue,
+      cue_device: this.sink.cue ? `${this.sink.label} — sorties 3/4` : '',
+      cue_message: this.sink.cue
+        ? ''
+        : 'Version web : sortie stéréo seulement. Choisissez la carte son de votre contrôleur (4 canaux, ex. DDJ-400) dans Paramètres → Audio pour un casque séparé, ou utilisez Split.',
     };
   }
 
@@ -248,6 +263,7 @@ export class WebBridge implements NexusBridge {
     const { status, events } = JSON.parse(m.json);
     this.lastStatus = status;
     this.emit('status', status);
+    this.midi?.onStatus(status);
     for (const e of events as any[]) this.onRtEvent(e);
   }
 
@@ -662,6 +678,59 @@ export class WebBridge implements NexusBridge {
     return { rep, rels: out.map((o) => o.rel) };
   }
 
+  // ------------------------------------------------------------------ controllers & sound card
+  private onMidiEvent(name: string, data: any) {
+    this.emit(name, data);
+    if (name === 'midi.profile') this.autoSink(String(data.name ?? ''), String(data.port ?? ''));
+    if (name === 'midi.devices' && this.readyInfo) this.readyInfo.midi_ports = data.connected;
+  }
+
+  private async outputs(): Promise<MediaDeviceInfo[]> {
+    try {
+      return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput');
+    } catch {
+      return [];
+    }
+  }
+
+  /** A controller with a built-in sound card was plugged in: send the audio there. */
+  private async autoSink(profile: string, port: string) {
+    if (this.sink.id || (this.settings['web.sink'] as any)?.manual) return;
+    const key = (port.match(/DDJ-[\w-]+/i)?.[0] ?? profile.split(' ').pop() ?? '').toLowerCase();
+    const o = (await this.outputs()).find((x) => key && x.label.toLowerCase().includes(key));
+    if (o) {
+      await this.setSink(o.deviceId, o.label, 'auto').catch(() => {});
+      this.emit('web.notice', { level: 'success', text: `Son envoyé vers la carte son du contrôleur : ${o.label}${this.sink.cue ? ' (casque sur les sorties 3/4)' : ''}.` });
+    } else {
+      this.emit('web.notice', { level: 'info', text: `${profile} détectée. Pour que le son sorte par le contrôleur : Paramètres → Audio → sortie « ${profile} » (ou choisissez-la comme sortie par défaut de Windows).` });
+    }
+  }
+
+  private async setSink(id: string, label: string, mode: 'manual' | 'auto' | 'restore' = 'manual') {
+    const silent = mode === 'restore';
+    const prev = this.settings['web.sink'] as { manual?: boolean } | undefined;
+    const ctx = this.ctx as any;
+    if (!ctx) return;
+    if (typeof ctx.setSinkId !== 'function') {
+      if (silent) return;
+      throw err('unsupported', 'Ce navigateur ne permet pas de choisir la sortie audio (utilisez Edge ou Chrome à jour).');
+    }
+    await ctx.setSinkId(id);
+    const max = ctx.destination.maxChannelCount || 2;
+    const chans = max >= 4 ? 4 : 2;
+    try {
+      ctx.destination.channelCount = chans;
+    } catch {
+      /* keep 2 */
+    }
+    ctx.destination.channelInterpretation = 'discrete';
+    this.sink = { id, label: id ? label : 'Navigateur — sortie audio par défaut', channels: chans, cue: chans >= 4 };
+    this.node?.port.postMessage({ t: 'cue_out', on: this.sink.cue });
+    this.settings['web.sink'] = id ? { id, label, manual: mode === 'manual' || (mode === 'restore' && !!prev?.manual) } : mode === 'manual' ? { id: '', label: '', manual: true } : undefined;
+    this.saveKv('settings');
+    this.emit('audio.changed', { info: this.audioInfo() });
+  }
+
   // ------------------------------------------------------------------ NexusBridge
   async request(cmd: string, a: Record<string, any> = {}): Promise<unknown> {
     if (!/^[a-z]+\.[a-z_]+$/.test(cmd)) throw err('bad_request', 'commande refusée');
@@ -675,11 +744,37 @@ export class WebBridge implements NexusBridge {
       case 'engine.shutdown':
         throw err('bad_request', 'commande refusée');
       case 'audio.status':
-        return { info: this.audioInfo(), config: { host: null, device: null, sample_rate: null, buffer_size: null, master_left: 0, master_right: 1, cue: { mode: 'none' }, null: false }, fallback: false };
-      case 'audio.devices':
-        return { devices: [{ host: 'Web Audio', name: 'Navigateur — sortie audio par défaut', max_channels: 2, sample_rates: [this.ctx?.sampleRate ?? 48000], default_sample_rate: this.ctx?.sampleRate ?? 48000, buffer_min: 128, buffer_max: 128, is_default: true }], hosts: ['Web Audio'] };
-      case 'audio.configure':
+        return { info: this.audioInfo(), config: { host: null, device: this.sink.id ? this.sink.label : null, sample_rate: null, buffer_size: null, master_left: 0, master_right: 1, cue: { mode: 'none' }, null: false }, fallback: false };
+      case 'audio.devices': {
+        const sr = this.ctx?.sampleRate ?? 48000;
+        const base = { host: 'Web Audio', sample_rates: [sr], default_sample_rate: sr, buffer_min: 128, buffer_max: 128 };
+        const outs = await this.outputs();
+        return {
+          devices: [{ ...base, name: 'Navigateur — sortie audio par défaut', max_channels: 2, is_default: true }, ...outs.filter((o) => o.deviceId !== 'default').map((o) => ({ ...base, name: o.label, max_channels: this.sink.id === o.deviceId ? this.sink.channels : 2, is_default: false }))],
+          hosts: ['Web Audio'],
+          can_select: 'setSinkId' in AudioContext.prototype,
+          labels: outs.some((o) => o.label),
+        };
+      }
+      case 'audio.permit_labels':
+        // Browsers only reveal sound card names after a media permission.
+        try {
+          const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+          s.getTracks().forEach((t) => t.stop());
+        } catch {
+          throw err('denied', 'Permission refusée : les noms des sorties audio restent masqués par le navigateur.');
+        }
+        return ok;
+      case 'audio.configure': {
+        const name = typeof a.device === 'string' ? a.device : '';
+        if (!name || name.startsWith('Navigateur')) await this.setSink('', '');
+        else {
+          const o = (await this.outputs()).find((x) => x.label === name);
+          if (!o) throw err('not_found', `Sortie audio introuvable : ${name}`);
+          await this.setSink(o.deviceId, o.label);
+        }
         return { info: this.audioInfo(), fallback: false };
+      }
       case 'audio.test_tone':
         this.post(70, 0, num(a, 'freq', 0, 20000), num(a, 'level', 0, 0.5));
         return ok;
@@ -1243,24 +1338,44 @@ export class WebBridge implements NexusBridge {
         this.settings[a.key] = a.value;
         this.saveKv('settings');
         return ok;
-      case 'midi.devices':
-        return { available: [], connected: [], enabled: false };
+      case 'midi.devices': {
+        const ports = this.midi?.ports() ?? [];
+        return { available: ports, connected: ports, enabled: !!this.midi?.supported, profile: this.midi?.profileName ?? '' };
+      }
       case 'midi.actions':
-        return [];
+        return ACTIONS;
       case 'midi.get_mapping':
-        return (this.settings['midi.mapping'] as unknown[]) ?? [];
-      case 'midi.set_mapping':
-        this.settings['midi.mapping'] = a.mapping ?? [];
+        return this.midi?.mapping ?? [];
+      case 'midi.set_mapping': {
+        const m = Array.isArray(a.mapping) ? (a.mapping as MapEntry[]) : [];
+        this.midi?.setMapping(m);
+        this.settings['midi.mapping'] = m;
         this.saveKv('settings');
-        return { entries: (a.mapping ?? []).length };
+        return { entries: m.length };
+      }
+      case 'midi.builtin':
+        return BUILTIN;
       case 'midi.profiles':
-        return [];
+        return (this.settings['midi.profiles'] as unknown[]) ?? [];
       case 'midi.learn':
+        if (this.midi) this.midi.learn = !!a.on;
         return ok;
-      case 'midi.save_profile':
+      case 'midi.save_profile': {
+        const list = ((this.settings['midi.profiles'] as any[]) ?? []).filter((p) => p.name !== a.name);
+        const id = Date.now();
+        list.push({ id, name: String(a.name ?? 'Profil').slice(0, 120), device_match: String(a.device_match ?? ''), mapping: a.mapping ?? [] });
+        this.settings['midi.profiles'] = list;
+        this.saveKv('settings');
+        return { id };
+      }
       case 'midi.delete_profile':
+        this.settings['midi.profiles'] = ((this.settings['midi.profiles'] as any[]) ?? []).filter((p) => p.id !== a.id);
+        this.saveKv('settings');
+        return ok;
       case 'midi.inject':
-        throw err('unsupported', 'MIDI disponible uniquement dans l’application desktop.');
+        if (!Array.isArray(a.bytes)) throw err('bad_request', 'bytes required');
+        this.midi?.handle(a.bytes as number[]);
+        return ok;
       default:
         throw err('unknown_command', `unknown command: ${cmd}`);
     }

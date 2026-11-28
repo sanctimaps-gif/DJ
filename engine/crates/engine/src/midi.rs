@@ -67,9 +67,33 @@ pub struct MappingEntry {
     pub action: String,
     #[serde(default)]
     pub control: ControlType,
-    /// Optional deck override (0/1); else parsed from the action name.
     #[serde(default)]
     pub invert: bool,
+    /// Revolutions per encoder tick (jog wheels); default 1/128.
+    #[serde(default)]
+    pub scale: Option<f64>,
+    /// 14-bit control: MSB on `data1`, LSB on `data1 + 0x20` (Pioneer faders).
+    #[serde(default)]
+    pub msb14: bool,
+    /// Send LED feedback for this button (controller output).
+    #[serde(default)]
+    pub led: bool,
+}
+
+/// Built-in controller profiles (auto-selected by device name).
+pub const BUILTIN_PROFILES: &[&str] = &[include_str!("../profiles/pioneer-ddj-400.json")];
+
+/// Returns (profile name, mapping) of a built-in profile matching the port name.
+pub fn builtin_for(port: &str) -> Option<(String, Vec<MappingEntry>)> {
+    for p in BUILTIN_PROFILES {
+        let v: serde_json::Value = serde_json::from_str(p).ok()?;
+        let dm = v["device_match"].as_str().unwrap_or("");
+        if !dm.is_empty() && port.to_lowercase().contains(&dm.to_lowercase()) {
+            let map: Vec<MappingEntry> = serde_json::from_value(v["mapping"].clone()).ok()?;
+            return Some((v["name"].as_str().unwrap_or(dm).to_string(), map));
+        }
+    }
+    None
 }
 
 impl MappingEntry {
@@ -207,6 +231,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn ddj400_profile_loads() {
+        let (name, map) = builtin_for("DDJ-400 MIDI 1").expect("profile");
+        assert_eq!(name, "Pioneer DDJ-400");
+        assert!(map.len() > 100);
+        let play = map.iter().find(|e| e.action == "deck.a.play").unwrap();
+        assert_eq!((play.channel, play.data1), (0, 0x0B));
+        assert!(builtin_for("Some Other Controller").is_none());
+    }
+
+    #[test]
     fn parse_messages() {
         let m = parse(&[0x91, 0x0B, 0x7F]).unwrap();
         assert_eq!((m.kind, m.channel, m.data1, m.value), (MsgKind::NoteOn, 1, 11, 127));
@@ -219,7 +253,7 @@ mod tests {
 
     #[test]
     fn values() {
-        let e = MappingEntry { kind: "cc".into(), channel: 0, data1: 33, action: "deck.a.jog".into(), control: ControlType::RelativeTwos, invert: false };
+        let e = MappingEntry { kind: "cc".into(), channel: 0, data1: 33, action: "deck.a.jog".into(), control: ControlType::RelativeTwos, invert: false, scale: None, msb14: false, led: false };
         let m = parse(&[0xB0, 33, 0x7E]).unwrap();
         assert!(e.matches(&m));
         assert_eq!(value_for(&e, &m), ActionValue::Relative(-2));
@@ -227,7 +261,7 @@ mod tests {
         assert_eq!(value_for(&e2, &parse(&[0xB0, 33, 66]).unwrap()), ActionValue::Relative(2));
         let e3 = MappingEntry { control: ControlType::Absolute, invert: true, ..e.clone() };
         assert_eq!(value_for(&e3, &parse(&[0xB0, 33, 127]).unwrap()), ActionValue::Absolute(0.0));
-        let b = MappingEntry { kind: "note".into(), channel: 0, data1: 11, action: "deck.a.play".into(), control: ControlType::Button, invert: false };
+        let b = MappingEntry { kind: "note".into(), channel: 0, data1: 11, action: "deck.a.play".into(), control: ControlType::Button, invert: false, scale: None, msb14: false, led: false };
         assert_eq!(value_for(&b, &parse(&[0x90, 11, 127]).unwrap()), ActionValue::Pressed(true));
         assert_eq!(value_for(&b, &parse(&[0x80, 11, 0]).unwrap()), ActionValue::Pressed(false));
         assert!(!b.matches(&parse(&[0x91, 11, 127]).unwrap()), "channel must match");

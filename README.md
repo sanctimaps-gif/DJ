@@ -47,7 +47,7 @@ Documentation :
 - **Analyse** : BPM (précision < 0,05 BPM sur les tests), grille rythmique (< 1 ms), tonalité + Camelot + Open Key, transitoires, loudness, waveform 3 bandes mise en cache. Corrections manuelles conservant les valeurs détectées.
 - **Bibliothèque** : import dossier/fichiers/clé USB, tri multicritère, recherche, filtres (BPM, tonalité, Camelot, artiste, genre), recherche harmonique, playlists, favoris, historique, récents, fichiers manquants, explorateur, sauvegarde/restauration. Les fichiers ne sont jamais copiés ni supprimés.
 - **USB** : détection, espace libre, exploration, import, déconnexion sans plantage (lecture en cours poursuivie depuis la mémoire), morceaux marqués indisponibles, **restauration automatique des chemins** au retour (même si la lettre de lecteur change), éjection sécurisée.
-- **MIDI** : détection à chaud, mapping personnalisable, apprentissage (MIDI learn), profils sauvegardés.
+- **MIDI** : détection à chaud, profil intégré **Pioneer DDJ-400** (activé au branchement, voyants compris), mapping personnalisable, apprentissage (MIDI learn), profils sauvegardés. Fonctionne aussi sur le site (Edge/Chrome, Web MIDI).
 - **Raccourcis clavier** configurables avec détection des conflits.
 - **Paramètres** : audio (API, périphérique, fréquence, buffer, canaux master/casque, son test), interface (thème, luminosité, tailles, couleurs, disposition), bibliothèque, contrôleurs, général (langue FR/EN, démarrage, sauvegarde, historique).
 
@@ -58,7 +58,7 @@ L’adresse ci-dessus ouvre l’application elle-même (dossier `web/`, construi
 - Moteur : le code temps réel des platines, du mixer et des effets est **le même** que celui de l’application desktop, compilé en WebAssembly et exécuté dans un AudioWorklet. Décodage, tags et analyse (BPM, tonalité, waveform) tournent dans un Web Worker.
 - Bibliothèque stockée dans le navigateur (IndexedDB) : les morceaux importés ne quittent pas l’appareil.
 - Mise en page téléphone automatique (onglets Mix / Bibliothèque).
-- Limites de la version web, affichées dans l’interface : une seule sortie stéréo (pas de préécoute casque séparée), pas de gestion des clés USB ni d’explorateur de disques, pas de MIDI. Sur iPhone, touchez l’écran d’accueil pour activer le son ; le bouton silencieux de l’iPhone peut couper le son du navigateur.
+- Limites de la version web, affichées dans l’interface : préécoute casque séparée seulement si le navigateur voit une carte son 4 canaux (ex. DDJ-400), pas de gestion des clés USB ni d’explorateur de disques ; MIDI uniquement sous Edge/Chrome. Sur iPhone, touchez l’écran d’accueil pour activer le son ; le bouton silencieux de l’iPhone peut couper le son du navigateur.
 
 ## Installer NEXUS DJ comme une application sur Windows
 
@@ -114,4 +114,4 @@ Variables utiles : `NEXUS_NULL_AUDIO=1` (sortie silencieuse, sans carte son), `N
 - Tous les tests automatisés passent localement et sur GitHub Actions : tests Rust, tests UI, 22 tests E2E Electron. Le job « Windows installer (NSIS) » construit sur un runner Windows natif l’installateur `NEXUS-DJ-Setup-1.0.0-x64.exe` et le zip portable (artefact `nexus-dj-windows` de l’onglet Actions).
 - **macOS** : le job DMG est prêt dans `.github/workflows/build.yml`, mais les runners macOS sont annulés immédiatement sur ce dépôt (non disponibles pour le compte). Le DMG se construit sur un Mac avec `npm run dist:mac`, ou en activant les runners macOS de GitHub Actions. La version macOS n’a donc pas encore été compilée ni testée.
 - **Non validé sur matériel réel** (l’environnement de développement n’a ni carte son ni contrôleur) : sortie sur interface audio réelle, latence mesurée, préécoute sur carte multicanale, déconnexion physique d’une carte son ou d’une clé USB, contrôleurs MIDI physiques. Ces points sont implémentés et testés par simulation, la liste des validations matérielles à faire est dans [docs/TESTS.md](docs/TESTS.md).
-- Limites connues : pas d’ASIO (Windows : WASAPI) ; HE-AAC non pris en charge par Symphonia ; analyse BPM pensée pour des tempos constants ; pas encore de sortie LED MIDI ni d’enregistrement du mix.
+- Limites connues : pas d’ASIO (Windows : WASAPI) ; HE-AAC non pris en charge par Symphonia ; analyse BPM pensée pour des tempos constants ; profil DDJ-400 testé en MIDI simulé, pas encore sur l’appareil physique.

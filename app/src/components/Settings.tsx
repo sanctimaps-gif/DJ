@@ -38,12 +38,14 @@ function AudioTab() {
   const [cfg, setCfg] = useState<AudioConfig>(DEFAULT_CFG);
   const [busy, setBusy] = useState(false);
   const [tone, setTone] = useState(false);
+  const [needLabels, setNeedLabels] = useState(false);
 
   const reload = async () => {
     try {
       const r = await call<any>('audio.devices');
       setDevices(r.devices);
       setHosts(r.hosts);
+      setNeedLabels(bridge.platform === 'web' && r.labels === false);
       const st = await call<any>('audio.status');
       setCfg({ ...DEFAULT_CFG, ...st.config });
     } catch (e: any) {
@@ -98,6 +100,17 @@ function AudioTab() {
           ))}
         </select>
       </Row>
+      {bridge.platform === 'web' && (
+        <Row label="Carte son du contrôleur" hint="DDJ-400 et autres : choisissez sa sortie ci-dessus. Sortie 4 canaux = Master sur 1/2 et casque sur 3/4.">
+          {needLabels ? (
+            <button className="btn" data-testid="audio-permit" onClick={async () => { try { await call('audio.permit_labels'); await reload(); } catch (e: any) { toast('warning', e?.message ?? String(e)); } }}>
+              Afficher les noms des sorties audio
+            </button>
+          ) : (
+            <span className="text-[11px] text-ink-300">Le navigateur demande une autorisation (micro) uniquement pour révéler les noms des cartes son ; rien n’est enregistré.</span>
+          )}
+        </Row>
+      )}
       <Row label="Fréquence d’échantillonnage">
         <select className="input" value={cfg.sample_rate ?? ''} onChange={(e) => setCfg({ ...cfg, sample_rate: e.target.value ? Number(e.target.value) : null })}>
           <option value="">Défaut du périphérique ({dev?.default_sample_rate ?? '?'} Hz)</option>
@@ -272,6 +285,7 @@ function ControllersTab() {
   const [learnAction, setLearnAction] = useState<string | null>(null);
   const [learnControl, setLearnControl] = useState<MappingEntry['control']>('button');
   const [profiles, setProfiles] = useState<any[]>([]);
+  const [builtin, setBuiltin] = useState<{ name: string; device_match: string; mapping: MappingEntry[] }[]>([]);
   const [profileName, setProfileName] = useState('Mon contrôleur');
   const [capture, setCapture] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
@@ -280,6 +294,7 @@ function ControllersTab() {
     void call<MappingEntry[]>('midi.get_mapping').then(setMapping).catch(() => {});
     void call<string[]>('midi.actions').then(setActions).catch(() => {});
     void call<any[]>('midi.profiles').then(setProfiles).catch(() => {});
+    void call<any[]>('midi.builtin').then(setBuiltin).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -354,12 +369,13 @@ function ControllersTab() {
         <div className="mt-2 flex flex-wrap items-center gap-1">
           <input className="input" value={profileName} onChange={(e) => setProfileName(e.target.value)} />
           <button className="btn" onClick={async () => { await call('midi.save_profile', { name: profileName, device_match: ports[0] ?? '', mapping }); setProfiles(await call('midi.profiles')); toast('success', 'Profil MIDI enregistré.'); }}>Enregistrer le profil</button>
-          <select className="input" value="" onChange={async (e) => { const p = profiles.find((x) => String(x.id) === e.target.value); if (p) { setMapping(p.mapping); await call('midi.set_mapping', { mapping: p.mapping }); toast('success', `Profil « ${p.name} » chargé.`); } }}>
+          <select className="input" value="" onChange={async (e) => { const p = e.target.value.startsWith('builtin:') ? builtin[Number(e.target.value.slice(8))] : profiles.find((x) => String(x.id) === e.target.value); if (p) { setMapping(p.mapping); await call('midi.set_mapping', { mapping: p.mapping }); toast('success', `Profil « ${p.name} » chargé.`); } }}>
             <option value="">Charger un profil…</option>
+            {builtin.map((p, i) => <option key={'b' + i} value={'builtin:' + i}>{p.name} (intégré)</option>)}
             {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </div>
-        <p className="mt-2 text-[10.5px] text-ink-400">Aucun modèle de contrôleur n’est certifié : les mappings sont à créer ou importer par l’utilisateur (voir docs/MIDI.md).</p>
+        <p className="mt-2 text-[10.5px] text-ink-400">Profil intégré : Pioneer DDJ-400 (activé automatiquement au branchement, voyants compris). Autres contrôleurs : apprentissage MIDI ci-dessus (voir docs/MIDI.md).{bridge.platform === 'web' ? ' Version web : Edge ou Chrome requis (Web MIDI), autorisez l’accès MIDI quand le navigateur le demande.' : ''}</p>
       </div>
       <div>
         <div className="mb-1 flex items-center gap-2">

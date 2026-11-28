@@ -219,3 +219,50 @@ fn record_mix_to_wav_and_new_deck_commands() {
     assert!(samples.iter().fold(0.0f32, |a, &b| a.max(b.abs())) > 0.05, "recording contains audio");
     assert_eq!(e.settle(100)["decks"][0]["playing"], false, "brake stopped the deck");
 }
+
+#[test]
+fn ddj400_profile_drives_the_engine() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = Engine::start(dir.path());
+    let profiles = e.ok("midi.builtin", json!({}));
+    let ddj = profiles.as_array().unwrap().iter().find(|p| p["name"] == "Pioneer DDJ-400").unwrap().clone();
+    e.ok("midi.set_mapping", json!({"mapping": ddj["mapping"]}));
+    e.ok("deck.load", json!({"deck": 0, "path": fx("loop128_am.flac")}));
+    e.wait_event("deck.loaded", 20);
+    // PLAY/PAUSE deck 1
+    e.ok("midi.inject", json!({"bytes": [0x90, 0x0B, 0x7F]}));
+    e.ok("midi.inject", json!({"bytes": [0x80, 0x0B, 0x00]}));
+    assert_eq!(e.settle(200)["decks"][0]["playing"], true);
+    // Tempo fader (14-bit): LSB then MSB, top = slower (−8 %)
+    e.ok("midi.inject", json!({"bytes": [0xB0, 0x20, 0x00]}));
+    e.ok("midi.inject", json!({"bytes": [0xB0, 0x00, 0x00]}));
+    let p = e.settle(150)["decks"][0]["pitch"].as_f64().unwrap();
+    assert!((p + 0.08).abs() < 1e-3, "pitch {p}");
+    e.ok("midi.inject", json!({"bytes": [0xB0, 0x20, 0x00]}));
+    e.ok("midi.inject", json!({"bytes": [0xB0, 0x00, 0x40]}));
+    let p = e.settle(150)["decks"][0]["pitch"].as_f64().unwrap();
+    assert!(p.abs() < 0.002, "centre {p}");
+    // Hot cue pad 1 (HOT CUE mode, deck 1 = channel 8 → 0x97)
+    e.ok("midi.inject", json!({"bytes": [0x97, 0x00, 0x7F]}));
+    e.ok("midi.inject", json!({"bytes": [0x97, 0x00, 0x00]}));
+    assert!(e.settle(200)["decks"][0]["hot_cues"][0].as_f64().is_some());
+    // BEAT LOOP pad 4 beats
+    e.ok("midi.inject", json!({"bytes": [0x97, 0x64, 0x7F]}));
+    assert_eq!(e.settle(150)["decks"][0]["loop_active"], true);
+    // Crossfader full left (14-bit on channel 7 → 0xB6)
+    e.ok("midi.inject", json!({"bytes": [0xB6, 0x3F, 0x00]}));
+    e.ok("midi.inject", json!({"bytes": [0xB6, 0x1F, 0x00]}));
+    assert!(e.settle(150)["mixer"]["crossfader"].as_f64().unwrap() < 0.01);
+    // Jog: touch + turn backwards scratches
+    let before = e.settle(50)["decks"][0]["position"].as_f64().unwrap();
+    e.ok("midi.inject", json!({"bytes": [0x90, 0x36, 0x7F]}));
+    for _ in 0..40 { e.ok("midi.inject", json!({"bytes": [0xB0, 0x22, 0x30]})); }
+    let s = e.settle(400);
+    assert_eq!(s["decks"][0]["scratching"], true);
+    assert!(s["decks"][0]["position"].as_f64().unwrap() < before, "jog moved backwards");
+    e.ok("midi.inject", json!({"bytes": [0x90, 0x36, 0x00]}));
+    // LOAD button asks the UI to load the selected track on deck 2
+    e.ok("midi.inject", json!({"bytes": [0x96, 0x47, 0x7F]}));
+    let a = e.wait_event("midi.action", 5);
+    assert_eq!(a["action"], "deck.b.load");
+}
