@@ -1,0 +1,71 @@
+import { memo, useEffect, useState } from 'react';
+import { bridge } from '../lib/engine';
+import { useEngine } from '../store/engine';
+import { useUi } from '../store/ui';
+
+function Clock() {
+  const [t, setT] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setT(new Date()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return <span className="lcd text-[13px] text-ink-200">{t.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>;
+}
+
+export const TopBar = memo(function TopBar() {
+  const audio = useEngine((s) => s.audio);
+  const engineState = useEngine((s) => s.engineState);
+  const load = useEngine((s) => s.status?.dsp_load ?? 0);
+  const loadMax = useEngine((s) => s.status?.dsp_load_max ?? 0);
+  const pending = useEngine((s) => s.analysisPending);
+  const midi = useEngine((s) => s.midiPorts);
+  const { openSettings, fullscreen } = useUi();
+  const ok = engineState === 'ready';
+  return (
+    <div className="flex h-10 shrink-0 items-center gap-3 border-b border-ink-600 bg-ink-900/80 px-3" data-testid="topbar">
+      <div className="flex items-center gap-2">
+        <div className="h-5 w-5 rounded-md" style={{ background: 'conic-gradient(from 200deg, #2f7bff, #a855f7, #14e0c8, #2f7bff)', boxShadow: '0 0 14px #2f7bff88' }} />
+        <span className="text-[14px] font-black tracking-[0.18em] text-white">NEXUS<span className="text-electric">DJ</span></span>
+        <span className="rounded border border-ink-500 px-1 text-[9px] font-bold tracking-widest text-ink-300">PRO 1.0</span>
+      </div>
+      <div className="mx-2 h-5 w-px bg-ink-600" />
+      <div className="flex items-center gap-1.5 text-[11px]" data-testid="engine-state" title={audio ? `${audio.device} — ${audio.host}` : ''}>
+        <span className={`h-2 w-2 rounded-full ${ok ? (audio?.backend === 'null' ? 'bg-warn' : 'bg-ok') : engineState === 'crashed' ? 'bg-danger' : 'bg-ink-400'}`} />
+        <span className="max-w-[300px] truncate text-ink-200">{ok ? audio?.device ?? 'Audio' : engineState === 'crashed' ? 'Moteur arrêté' : 'Démarrage du moteur…'}</span>
+        {audio && <span className="lcd text-ink-400">{audio.sample_rate / 1000} kHz{audio.buffer_size ? ` · ${audio.buffer_size}` : ''}{audio.latency_ms ? ` · ${audio.latency_ms.toFixed(1)} ms` : ''}</span>}
+        {audio && !audio.cue_available && <span className="rounded bg-warn/15 px-1 text-[10px] text-warn" title={audio.cue_message}>Casque : non dédié</span>}
+      </div>
+      <div className="flex items-center gap-1 text-[11px] text-ink-300" title="Charge DSP du moteur audio (moyenne / pic)">
+        DSP <span className={`lcd ${loadMax > 0.7 ? 'text-danger' : loadMax > 0.45 ? 'text-warn' : 'text-ink-200'}`}>{(load * 100).toFixed(0)}%</span>
+        <span className="lcd text-ink-400">/{(loadMax * 100).toFixed(0)}%</span>
+      </div>
+      {pending > 0 && <span className="text-[11px] text-turq">Analyse : {pending} en attente</span>}
+      {midi.length > 0 && <span className="text-[11px] text-ink-300" title={midi.join(', ')}>MIDI ● {midi.length}</span>}
+      <div className="flex-1" />
+      <Clock />
+      <button className="btn btn-ghost" onClick={() => bridge.toggleFullscreen()} title="Plein écran (F11)">{fullscreen ? '⤡' : '⤢'}</button>
+      <button className="btn" onClick={() => openSettings()} data-testid="open-settings">⚙ Paramètres</button>
+    </div>
+  );
+});
+
+export function Toasts() {
+  const { toasts, dismiss } = useUi();
+  return (
+    <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[380px] flex-col gap-2" data-testid="toasts">
+      {toasts.map((t) => (
+        <div
+          key={t.id}
+          className="toast-in pointer-events-auto rounded-lg border px-3 py-2 text-[12px] shadow-xl"
+          style={{
+            background: '#0f121bf0',
+            borderColor: t.kind === 'error' ? '#ef4444' : t.kind === 'warning' ? '#f59e0b' : t.kind === 'success' ? '#22c55e' : '#2f7bff',
+          }}
+          onClick={() => dismiss(t.id)}
+        >
+          {t.text}
+        </div>
+      ))}
+    </div>
+  );
+}
