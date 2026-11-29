@@ -98,6 +98,9 @@ pub struct Controller {
     /// Last LSB of 14-bit controls, keyed by (channel, msb cc).
     cc_lsb: std::collections::HashMap<(u8, u8), u8>,
     midi_profile: String,
+    pickup: crate::midi::Pickup,
+    /// LED state last sent to the controller, keyed by (channel, note).
+    leds: std::collections::HashMap<(u8, u8), bool>,
 }
 
 struct Recording {
@@ -275,6 +278,8 @@ impl Controller {
             recording: None,
             cc_lsb: Default::default(),
             midi_profile: String::new(),
+            pickup: Default::default(),
+            leds: Default::default(),
         };
         c.open_audio(audio_cfg);
         if opts.midi {
@@ -395,6 +400,7 @@ impl Controller {
         if let Some(s) = latest {
             self.out.event("status", status_json(&s));
             self.last_status = Some(s);
+            self.update_leds(&s);
         }
         if self.last_device_check.elapsed() > Duration::from_secs(1) {
             self.last_device_check = Instant::now();
@@ -660,6 +666,14 @@ impl Controller {
             let (added, removed) = m.refresh(move |port, bytes| {
                 let _ = tx.send(Msg::Midi { port, bytes });
             });
+            for port in &added {
+                if let Some(sx) = crate::midi::builtin_init_sysex(port) {
+                    m.send(port, &sx);
+                }
+            }
+            if !added.is_empty() {
+                self.leds.clear();
+            }
             if !added.is_empty() || !removed.is_empty() {
                 self.out.event("midi.devices", json!({"connected": m.connected(), "added": added, "removed": removed}));
             }
@@ -673,6 +687,41 @@ impl Controller {
                     }
                 }
             }
+        }
+    }
+
+    /// LED feedback: lights the controller's buttons from the engine status.
+    fn update_leds(&mut self, st: &EngineStatus) {
+        let Some(m) = self.midi.as_mut() else { return };
+        if !m.has_outputs() {
+            return;
+        }
+        for e in self.midi_map.iter().filter(|e| e.led && e.kind == "note") {
+            let parts: Vec<&str> = e.action.split('.').collect();
+            if parts.len() < 3 || parts[0] != "deck" {
+                continue;
+            }
+            let deck = if parts[1] == "a" { 0 } else { 1 };
+            let d = &st.decks[deck];
+            let on = match parts[2] {
+                "play" => d.playing,
+                "cue" => d.loaded && !d.playing && (d.position - d.cue_point).abs() < 0.02,
+                "sync" | "sync_lock" => d.sync_lock,
+                "pfl" => st.mixer.pfl[deck],
+                "loop_in" | "loop_out" | "loop_toggle" => d.loop_active,
+                "hotcue" => parts.get(3).and_then(|i| i.parse::<usize>().ok()).and_then(|i| d.hot_cues.get(i.wrapping_sub(1))).map(|h| h.is_finite()).unwrap_or(false),
+                "loop" => {
+                    let want: f64 = parts[3..].join(".").parse().unwrap_or(-1.0);
+                    let len = if d.bpm > 0.0 && d.loop_end > d.loop_start { (d.loop_end - d.loop_start) * d.bpm / 60.0 } else { 0.0 };
+                    d.loop_active && (len - want).abs() < 0.01
+                }
+                _ => continue,
+            };
+            if self.leds.get(&(e.channel, e.data1)) == Some(&on) {
+                continue;
+            }
+            self.leds.insert((e.channel, e.data1), on);
+            m.send_all(&[0x90 | e.channel, e.data1, if on { 0x7F } else { 0x00 }]);
         }
     }
 

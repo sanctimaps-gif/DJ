@@ -32,7 +32,7 @@ await ctx.addInitScript(() => {
   const sent = [];
   const input = { name: 'DDJ-400', state: 'connected', onmidimessage: null };
   const output = { name: 'DDJ-400', state: 'connected', send: (d) => sent.push([...d]) };
-  const access = { inputs: new Map([['in', input]]), outputs: new Map([['out', output]]), onstatechange: null };
+  const access = { inputs: new Map([['in', input]]), outputs: new Map([['out', output]]), onstatechange: null, sysexEnabled: true };
   window.__fakeMidi = { sent, input, send: (bytes) => input.onmidimessage?.({ data: new Uint8Array(bytes) }) };
   navigator.requestMIDIAccess = async () => access;
   const devs = [
@@ -99,6 +99,34 @@ await test('tempo 14 bits (MSB + LSB)', async () => {
   await midi([0xb0, 0x00, 0x40]); // centre
   await wait(300);
   assert(Math.abs((await st()).decks[0].pitch) < 0.002, 'pitch centred');
+});
+
+await test('positions demandées à la platine au branchement (SysEx Pioneer)', async () => {
+  const ok = await p.evaluate(() => window.__fakeMidi.sent.some((m) => m[0] === 0xf0 && m[3] === 0x05 && m[m.length - 1] === 0xf7));
+  assert(ok, 'sysex sent');
+});
+
+await test('tempo : pas de saut après un changement logiciel (pickup)', async () => {
+  // Tempo fader at the centre (pitch 0), then the software moves the tempo (like SYNC / mouse).
+  await p.evaluate(() => window.__nexusWeb.request('deck.pitch', { deck: 0, pitch: -0.04 }));
+  await wait(600);
+  // Fader slightly above centre: must NOT jump back to ~0.
+  await midi([0xb0, 0x20, 0x00]);
+  await midi([0xb0, 0x00, 0x3e]);
+  await wait(300);
+  let d = (await st()).decks[0];
+  assert(Math.abs(d.pitch + 0.04) < 0.002, `pitch kept ${d.pitch}`);
+  // Fader moved up past the software value → takes over.
+  await midi([0xb0, 0x00, 0x30]);
+  await midi([0xb0, 0x00, 0x18]);
+  await wait(300);
+  d = (await st()).decks[0];
+  assert(d.pitch < -0.04, `pitch follows fader again ${d.pitch}`);
+  await midi([0xb0, 0x00, 0x1c]);
+  await wait(200);
+  await midi([0xb0, 0x00, 0x40]);
+  await wait(300);
+  assert(Math.abs((await st()).decks[0].pitch) < 0.003, 'back to centre');
 });
 
 await test('volume / EQ / crossfader bougent aussi dans l’interface', async () => {

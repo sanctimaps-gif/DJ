@@ -34,7 +34,7 @@ export const ACTIONS: string[] = [
   'mixer.crossfader', 'mixer.master', 'mixer.cue_mix', 'mixer.headphone', 'browser.scroll', 'browser.up', 'browser.down', 'browser.load_focused',
 ];
 
-type Profile = { name: string; device_match: string; mapping: MapEntry[] };
+type Profile = { name: string; device_match: string; mapping: MapEntry[]; init_sysex?: number[] };
 export const BUILTIN = [ddj400 as Profile, flx4 as Profile];
 
 type Req = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -99,7 +99,8 @@ export class WebMidi {
   async start() {
     if (!this.supported || this.access) return;
     try {
-      this.access = await (navigator as any).requestMIDIAccess({ sysex: false });
+      // SysEx lets NEXUS ask the controller for its fader/knob positions at connection.
+      this.access = await (navigator as any).requestMIDIAccess({ sysex: true }).catch(() => (navigator as any).requestMIDIAccess({ sysex: false }));
     } catch (e) {
       this.emit('midi.devices', { connected: [], added: [], removed: [], error: 'Accès MIDI refusé par le navigateur.' });
       return;
@@ -125,6 +126,13 @@ export class WebMidi {
     this.connected = now;
     if (!added.length && !removed.length) return;
     this.emit('midi.devices', { connected: [...now], added, removed });
+    if (added.length) this.leds.clear();
+    for (const port of added) {
+      // Ask the controller for the current position of every knob / fader,
+      // so the software starts in the same state as the hardware.
+      const sx = BUILTIN.find((b) => port.toLowerCase().includes(b.device_match.toLowerCase()))?.init_sysex;
+      if (sx && this.access.sysexEnabled) setTimeout(() => this.sendTo(port, sx), 250);
+    }
     for (const port of added) {
       const p = BUILTIN.find((b) => port.toLowerCase().includes(b.device_match.toLowerCase()));
       if (p && (!this.userMapping || this.profileName)) {
@@ -134,6 +142,36 @@ export class WebMidi {
         this.emit('midi.profile', { name: p.name, port });
       }
     }
+  }
+
+  private outputsFor(port?: string): any[] {
+    const first = (n: string) => String(n).split(' ')[0].toLowerCase();
+    return [...this.access.outputs.values()].filter((o: any) => o.state !== 'disconnected' && (port ? o.name === port || first(o.name) === first(port) : [...this.connected].some((n) => o.name === n || first(o.name) === first(n))));
+  }
+
+  private sendTo(port: string, bytes: number[]) {
+    for (const o of this.outputsFor(port)) {
+      try {
+        o.send(bytes);
+      } catch {
+        /* port gone */
+      }
+    }
+  }
+
+  /** Soft takeover: after SYNC or a mouse move, the fader must reach the software value first. */
+  private pick = new Map<string, { applied: number; at: number; hw: number; waiting: boolean }>();
+  private takeOver(action: string, hw: number, sw: number | undefined): boolean {
+    const now = performance.now();
+    const e = this.pick.get(action);
+    const apply = !e || sw === undefined || now - e.at < 400 || Math.abs(e.applied - sw) < 0.01 || Math.abs(hw - sw) < 0.03 || (e.hw - sw) * (hw - sw) <= 0;
+    if (apply) this.pick.set(action, { applied: hw, at: now, hw, waiting: false });
+    else {
+      if (!e.waiting) this.emit('midi.pickup', { action, target: sw, value: hw });
+      e.hw = hw;
+      e.waiting = true;
+    }
+    return apply;
   }
 
   setMapping(m: MapEntry[]) {
@@ -236,9 +274,13 @@ export class WebMidi {
         case 'jog_touch':
           if (v.pressed !== undefined) return r('deck.jog_touch', { deck, touched: v.pressed });
           return;
-        case 'pitch':
-          if (v.abs !== undefined) return r('deck.pitch', { deck, pitch: (1 - 2 * v.abs) * (ds?.pitch_range ?? 0.08) });
-          return;
+        case 'pitch': {
+          if (v.abs === undefined) return;
+          const range = ds?.pitch_range ?? 0.08;
+          const sw = ds?.loaded && range > 0 ? (1 - ds.pitch / range) / 2 : undefined;
+          if (!this.takeOver(e.action, v.abs, sw)) return;
+          return r('deck.pitch', { deck, pitch: (1 - 2 * v.abs) * range });
+        }
         case 'bend_up':
         case 'bend_down':
           return r('deck.bend', { deck, amount: pressed ? (what === 'bend_up' ? 1 : -1) : 0 });
@@ -311,6 +353,7 @@ export class WebMidi {
     if (parts[0] === 'mixer' && v.abs !== undefined) {
       const param = { crossfader: 'crossfader', master: 'master', cue_mix: 'cue_mix', headphone: 'headphone' }[parts[1]];
       if (!param) return;
+      if (param === 'crossfader' && !this.takeOver(e.action, v.abs, st?.mixer?.crossfader)) return;
       this.emit('midi.control', { action: e.action, value: v.abs });
       return r('mixer.set', { param, value: v.abs });
     }
@@ -323,7 +366,7 @@ export class WebMidi {
   onStatus(st: any) {
     this.status = st;
     if (!this.access || !st) return;
-    const outs = [...this.access.outputs.values()].filter((o: any) => this.connected.has(o.name) || [...this.connected].some((n) => n.split(' ')[0] === String(o.name).split(' ')[0]));
+    const outs = this.outputsFor();
     if (!outs.length) return;
     for (const e of this.mapping) {
       if (!e.led || e.kind !== 'note') continue;

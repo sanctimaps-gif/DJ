@@ -876,6 +876,15 @@ pub(crate) fn midi_action(c: &mut Controller, action: &str, v: ActionValue, scal
                 ["pitch"] => {
                     if let Some(x) = absf(v) {
                         let range = ds.map(|s| s.pitch_range).unwrap_or(0.08);
+                        // Pickup: after SYNC (or a mouse move) the fader must reach the current tempo first.
+                        let sw = ds.filter(|s| s.loaded && range > 0.0).map(|s| ((1.0 - s.pitch / range) / 2.0) as f32);
+                        let (apply, engaged) = c.pickup.take(action, x, sw);
+                        if engaged {
+                            c.out.event("midi.pickup", json!({"action": action, "target": sw, "value": x}));
+                        }
+                        if !apply {
+                            return;
+                        }
                         // Fader up = slower (Technics convention): 0 → +range.
                         c.send(Command::SetPitch { deck, pitch: (1.0 - 2.0 * x as f64) * range })
                     }
@@ -969,7 +978,15 @@ pub(crate) fn midi_action(c: &mut Controller, action: &str, v: ActionValue, scal
         ["mixer", p] => {
             if let Some(x) = absf(v) {
                 match *p {
-                    "crossfader" => c.send(Command::SetCrossfader { value: x }),
+                    "crossfader" => {
+                        let (apply, engaged) = c.pickup.take(action, x, st.map(|s| s.mixer.crossfader));
+                        if engaged {
+                            c.out.event("midi.pickup", json!({"action": action, "target": st.map(|s| s.mixer.crossfader), "value": x}));
+                        }
+                        if apply {
+                            c.send(Command::SetCrossfader { value: x })
+                        }
+                    }
                     "master" => c.send(Command::SetMaster { value: x }),
                     "cue_mix" => c.send(Command::SetCueMix { value: x }),
                     "headphone" => c.send(Command::SetHeadphone { value: x }),

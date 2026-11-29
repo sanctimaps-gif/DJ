@@ -988,5 +988,19 @@
    "action": "browser.load_focused",
    "control": "button"
   }
+ ],
+ "init_sysex": [
+  240,
+  0,
+  64,
+  5,
+  0,
+  0,
+  2,
+  6,
+  0,
+  3,
+  1,
+  247
  ]
 }

@@ -132,6 +132,13 @@ export function wire() {
       case 'web.notice':
         ui().toast(data.level, data.text, 9000);
         break;
+      case 'midi.pickup': {
+        const what = /pitch$/.test(data.action) ? `Tempo ${data.action.includes('.a.') ? 'A' : 'B'}` : 'Crossfader';
+        const up = data.target > data.value;
+        const dir = /pitch$/.test(data.action) ? (up ? '↑ vers le haut' : '↓ vers le bas') : up ? '→ vers la droite' : '← vers la gauche';
+        ui().toast('info', `${what} : le logiciel est ailleurs (SYNC ou souris). Ramenez le fader ${dir} jusqu’à la valeur actuelle, il reprendra la main sans saut.`, 3500);
+        break;
+      }
       case 'web.sink_needed':
         useEngine.setState({ sinkNeeded: data.port });
         break;

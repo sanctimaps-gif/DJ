@@ -989,5 +989,19 @@
    "control": "button"
   }
  ],
- "note": "Commandes principales identiques \u00e0 la DDJ-400 (m\u00eame table MIDI pour lecture, jogs, mixer, pads)."
+ "note": "Commandes principales identiques \u00e0 la DDJ-400 (m\u00eame table MIDI pour lecture, jogs, mixer, pads).",
+ "init_sysex": [
+  240,
+  0,
+  64,
+  5,
+  0,
+  0,
+  2,
+  6,
+  0,
+  3,
+  1,
+  247
+ ]
 }

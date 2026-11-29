@@ -96,6 +96,54 @@ pub fn builtin_for(port: &str) -> Option<(String, Vec<MappingEntry>)> {
     None
 }
 
+/// SysEx sent to a built-in controller when it is connected (Pioneer: "send
+/// me the current position of every knob and fader").
+pub fn builtin_init_sysex(port: &str) -> Option<Vec<u8>> {
+    for p in BUILTIN_PROFILES {
+        let v: serde_json::Value = serde_json::from_str(p).ok()?;
+        let dm = v["device_match"].as_str().unwrap_or("");
+        if !dm.is_empty() && port.to_lowercase().contains(&dm.to_lowercase()) {
+            return serde_json::from_value(v["init_sysex"].clone()).ok();
+        }
+    }
+    None
+}
+
+/// Soft takeover ("pickup") for absolute controls whose value can change
+/// without the hardware (SYNC changes the tempo, the mouse moves a fader):
+/// the hardware takes over only once it reaches the software value.
+#[derive(Default)]
+pub struct Pickup {
+    /// action -> (last value applied, when, last hardware value, waiting)
+    state: std::collections::HashMap<String, (f32, std::time::Instant, f32, bool)>,
+}
+
+impl Pickup {
+    /// `sw`: current software value in the same 0..1 space as `hw`.
+    /// Returns (apply, pickup just engaged).
+    pub fn take(&mut self, action: &str, hw: f32, sw: Option<f32>) -> (bool, bool) {
+        let now = std::time::Instant::now();
+        let e = self.state.get(action).copied();
+        let apply = match (e, sw) {
+            (None, _) | (_, None) => true,
+            (Some((applied, at, prev_hw, _)), Some(sw)) => {
+                now.duration_since(at).as_millis() < 400
+                    || (applied - sw).abs() < 0.01
+                    || (hw - sw).abs() < 0.03
+                    || (prev_hw - sw) * (hw - sw) <= 0.0
+            }
+        };
+        let was_waiting = e.map(|x| x.3).unwrap_or(false);
+        if apply {
+            self.state.insert(action.to_string(), (hw, now, hw, false));
+        } else if let Some(x) = self.state.get_mut(action) {
+            x.2 = hw;
+            x.3 = true;
+        }
+        (apply, !apply && !was_waiting)
+    }
+}
+
 impl MappingEntry {
     pub fn matches(&self, m: &MidiMessage) -> bool {
         let k = match m.kind {
@@ -178,11 +226,12 @@ pub struct MidiPort {
 /// Holds open MIDI input connections.
 pub struct MidiManager {
     conns: Vec<(String, midir::MidiInputConnection<()>)>,
+    outs: Vec<(String, midir::MidiOutputConnection)>,
 }
 
 impl MidiManager {
     pub fn new() -> Self {
-        Self { conns: Vec::new() }
+        Self { conns: Vec::new(), outs: Vec::new() }
     }
 
     pub fn available_ports() -> Vec<String> {
@@ -192,6 +241,45 @@ impl MidiManager {
 
     pub fn connected(&self) -> Vec<String> {
         self.conns.iter().map(|c| c.0.clone()).collect()
+    }
+
+    /// Sends bytes to the output port of a controller (same name as its input;
+    /// Windows may add a suffix, so the first word is compared too).
+    pub fn send(&mut self, port: &str, bytes: &[u8]) {
+        let first = |n: &str| n.split_whitespace().next().unwrap_or("").to_lowercase();
+        for (n, c) in self.outs.iter_mut() {
+            if n == port || first(n) == first(port) {
+                let _ = c.send(bytes);
+            }
+        }
+    }
+
+    /// Sends bytes to every connected controller output.
+    pub fn send_all(&mut self, bytes: &[u8]) {
+        for (_, c) in self.outs.iter_mut() {
+            let _ = c.send(bytes);
+        }
+    }
+
+    pub fn has_outputs(&self) -> bool {
+        !self.outs.is_empty()
+    }
+
+    fn refresh_outputs(&mut self) {
+        let Ok(mo) = midir::MidiOutput::new("nexus-dj-scan-out") else { return };
+        let names: Vec<String> = mo.ports().iter().filter_map(|p| mo.port_name(p).ok()).filter(|n| !n.contains("Midi Through")).collect();
+        self.outs.retain(|(n, _)| names.contains(n));
+        for name in names {
+            if self.outs.iter().any(|c| c.0 == name) {
+                continue;
+            }
+            let Ok(mo) = midir::MidiOutput::new("nexus-dj-out") else { continue };
+            let Some(port) = mo.ports().into_iter().find(|p| mo.port_name(p).ok().as_deref() == Some(name.as_str())) else { continue };
+            match mo.connect(&port, "nexus-dj-out") {
+                Ok(c) => self.outs.push((name, c)),
+                Err(e) => log::warn!("MIDI output connect failed for {name}: {e}"),
+            }
+        }
     }
 
     /// Connects every port not yet connected; drops vanished ones.
@@ -222,6 +310,9 @@ impl MidiManager {
                 Err(e) => log::warn!("MIDI connect failed for {name}: {e}"),
             }
         }
+        if !added.is_empty() || !removed.is_empty() || self.outs.is_empty() {
+            self.refresh_outputs();
+        }
         (added, removed)
     }
 }
@@ -245,6 +336,19 @@ mod tests {
         assert_eq!((play.channel, play.data1), (0, 0x0B));
         assert!(builtin_for("Some Other Controller").is_none());
         assert_eq!(builtin_for("DDJ-FLX4 MIDI 1").unwrap().0, "Pioneer DDJ-FLX4");
+    }
+
+    #[test]
+    fn pickup_waits_for_the_fader() {
+        let mut p = Pickup::default();
+        assert_eq!(p.take("deck.a.pitch", 0.5, Some(0.5)), (true, false));
+        std::thread::sleep(std::time::Duration::from_millis(450));
+        // SYNC moved the software tempo to 0.7: the fader at 0.52 must not jump it.
+        assert_eq!(p.take("deck.a.pitch", 0.52, Some(0.7)), (false, true));
+        assert_eq!(p.take("deck.a.pitch", 0.6, Some(0.7)), (false, false));
+        // Fader crosses the software value → takes over.
+        assert_eq!(p.take("deck.a.pitch", 0.72, Some(0.7)), (true, false));
+        assert_eq!(builtin_init_sysex("DDJ-400").unwrap().len(), 12);
     }
 
     #[test]
