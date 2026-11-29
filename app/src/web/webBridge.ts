@@ -1400,6 +1400,8 @@ export class WebBridge implements NexusBridge {
       }
       case 'midi.profile_name':
         return this.midi?.profileName ?? '';
+      case 'midi.test_lights':
+        return { outputs: this.midi?.testLights() ?? [] };
       case 'midi.options':
         return this.midi?.setOptions(a) ?? {};
       case 'midi.builtin':

@@ -26,7 +26,7 @@ Branchez la DDJ-400 en USB : le profil « Pioneer DDJ-400 » s’active tout seu
 | Pads HOT CUE (Shift + pad = effacer), BEAT LOOP (¼ à 32 temps), BEAT JUMP (±1, ±2, ±4, ±8) | Pads |
 | Encodeur BROWSE (tourner = sélection, appuyer = charger), LOAD A / LOAD B | Bibliothèque |
 
-**Voyants** : PLAY, CUE, SYNC, casque, boucles et pads (hot cues posés, boucle active) s’allument selon l’état du logiciel.
+**Voyants** : PLAY (fixe en lecture, clignote à l’arrêt), CUE (clignote hors point de cue), SYNC, casque, boucles, pads (hot cues posés, BEAT LOOP / BEAT JUMP), indicateurs de niveau des voies (cc 0x02, canaux 1/2). Tout est renvoyé toutes les 2 secondes, pour corriger un message perdu. Bouton « 💡 Tester les lumières » dans Paramètres → Contrôleurs.
 
 **Synchronisation avec la platine**
 - Au branchement, NEXUS DJ demande à la DDJ-400 / FLX4 la position de tous ses faders et boutons (message SysEx Pioneer) : le logiciel démarre dans le même état que la platine. Sur le site, le navigateur demande alors l’accès MIDI « avec messages exclusifs » : acceptez.

@@ -447,6 +447,17 @@ function ControllersTab() {
           >
             Utiliser le profil intégré DDJ-400
           </button>
+          <button
+            className="btn"
+            data-testid="test-lights"
+            onClick={async () => {
+              const r = await call<{ outputs: string[] }>('midi.test_lights');
+              if (r.outputs.length) toast('success', `Lumières envoyées à : ${r.outputs.join(', ')}. Elles doivent toutes s’allumer 1 à 2 secondes.`, 6000);
+              else toast('warning', 'Aucune sortie vers la platine : rebranchez le câble USB, fermez Rekordbox s’il est ouvert, puis rechargez la page.', 9000);
+            }}
+          >
+            💡 Tester les lumières
+          </button>
         </div>
         <MidiMonitor />
         <div className="mb-2 flex flex-wrap items-center gap-1 rounded-md border border-turq/40 bg-turq/5 p-2">

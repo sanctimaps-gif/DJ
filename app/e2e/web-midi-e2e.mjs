@@ -174,6 +174,27 @@ await test('jog : scratch quand on touche le plateau', async () => {
   assert(after - before > 0.3, `moved ${after - before}s`);
 });
 
+await test('lumières : PLAY clignote à l’arrêt, niveaux (VU), test des lumières', async () => {
+  await midi([0x90, 0x0b, 0x7f]); // pause deck A
+  await midi([0x90, 0x0b, 0x00]);
+  await p.evaluate(() => (window.__fakeMidi.sent.length = 0));
+  await wait(1300);
+  const play = await p.evaluate(() => window.__fakeMidi.sent.filter((m) => m[0] === 0x90 && m[1] === 0x0b).map((m) => m[2]));
+  assert(play.includes(0x7f) && play.includes(0), `blink ${play}`);
+  await midi([0x90, 0x0b, 0x7f]); // play again
+  await midi([0x90, 0x0b, 0x00]);
+  await wait(500);
+  const vu = await p.evaluate(() => window.__fakeMidi.sent.filter((m) => m[0] === 0xb0 && m[1] === 0x02).map((m) => m[2]));
+  assert(vu.some((v) => v > 20), `vu ${vu.slice(-5)}`);
+  const r = await p.evaluate(() => window.__nexusWeb.request('midi.test_lights'));
+  assert(r.outputs.includes('DDJ-400'), JSON.stringify(r));
+  // Periodic full refresh: the PLAY light is re-sent even without a change.
+  await p.evaluate(() => (window.__fakeMidi.sent.length = 0));
+  await wait(2600);
+  const again = await p.evaluate(() => window.__fakeMidi.sent.some((m) => m[0] === 0x90 && m[1] === 0x0b && m[2] === 0x7f));
+  assert(again, 'refresh');
+});
+
 await test('paramètres : profil intégré listé', async () => {
   const builtin = await p.evaluate(() => window.__nexusWeb.request('midi.builtin'));
   const map = await p.evaluate(() => window.__nexusWeb.request('midi.get_mapping'));

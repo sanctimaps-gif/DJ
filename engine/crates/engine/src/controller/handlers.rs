@@ -774,6 +774,7 @@ impl Controller {
                 })
             }
             "midi.get_mapping" => Some(Ok(serde_json::to_value(&self.midi_map).unwrap_or(Value::Null))),
+            "midi.test_lights" => Some(Ok(json!({"outputs": self.test_lights()}))),
             "midi.monitor" => {
                 self.midi_monitor = t!(a.boolean("on"));
                 ok()

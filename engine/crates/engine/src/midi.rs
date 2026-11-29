@@ -101,6 +101,23 @@ pub fn builtin_for(port: &str) -> Option<(String, Vec<MappingEntry>)> {
     Some((v["name"].as_str().unwrap_or("Contrôleur").to_string(), map))
 }
 
+/// Level meter outputs (deck, MIDI channel, cc) of a built-in profile, by profile name.
+pub fn builtin_vu(profile: &str) -> Vec<(usize, u8, u8)> {
+    if profile.is_empty() {
+        return vec![];
+    }
+    for p in BUILTIN_PROFILES {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(p) else { continue };
+        if v["name"].as_str() == Some(profile) {
+            return v["vu_meter"]
+                .as_array()
+                .map(|a| a.iter().map(|x| (x["deck"].as_u64().unwrap_or(9) as usize, x["channel"].as_u64().unwrap_or(0) as u8, x["cc"].as_u64().unwrap_or(2) as u8)).collect())
+                .unwrap_or_default();
+        }
+    }
+    vec![]
+}
+
 /// The default built-in profile (Pioneer DDJ-400).
 pub fn default_builtin() -> (String, Vec<MappingEntry>) {
     let v: serde_json::Value = serde_json::from_str(BUILTIN_PROFILES[0]).expect("builtin profile");
@@ -276,6 +293,10 @@ impl MidiManager {
         }
     }
 
+    pub fn output_names(&self) -> Vec<String> {
+        self.outs.iter().map(|o| o.0.clone()).collect()
+    }
+
     pub fn has_outputs(&self) -> bool {
         !self.outs.is_empty()
     }
@@ -367,6 +388,7 @@ mod tests {
         // Fader crosses the software value → takes over.
         assert_eq!(p.take("deck.a.pitch", 0.72, Some(0.7)), (true, false));
         assert_eq!(builtin_init_sysex("DDJ-400").unwrap().len(), 12);
+        assert_eq!(builtin_vu("Pioneer DDJ-400"), vec![(0, 0, 2), (1, 1, 2)]);
     }
 
     #[test]

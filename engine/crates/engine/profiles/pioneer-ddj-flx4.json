@@ -23,7 +23,8 @@
    "channel": 0,
    "data1": 72,
    "action": "deck.a.start",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
@@ -38,7 +39,8 @@
    "channel": 0,
    "data1": 92,
    "action": "deck.a.sync_lock",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
@@ -77,14 +79,16 @@
    "channel": 0,
    "data1": 81,
    "action": "deck.a.loop_halve",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
    "channel": 0,
    "data1": 83,
    "action": "deck.a.loop_double",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
@@ -432,56 +436,64 @@
    "channel": 7,
    "data1": 32,
    "action": "deck.a.jump.-1",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
    "channel": 7,
    "data1": 33,
    "action": "deck.a.jump.1",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
    "channel": 7,
    "data1": 34,
    "action": "deck.a.jump.-2",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
    "channel": 7,
    "data1": 35,
    "action": "deck.a.jump.2",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
    "channel": 7,
    "data1": 36,
    "action": "deck.a.jump.-4",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
    "channel": 7,
    "data1": 37,
    "action": "deck.a.jump.4",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
    "channel": 7,
    "data1": 38,
    "action": "deck.a.jump.-8",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
    "channel": 7,
    "data1": 39,
    "action": "deck.a.jump.8",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
@@ -504,7 +516,8 @@
    "channel": 1,
    "data1": 72,
    "action": "deck.b.start",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
@@ -519,7 +532,8 @@
    "channel": 1,
    "data1": 92,
    "action": "deck.b.sync_lock",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
@@ -558,14 +572,16 @@
    "channel": 1,
    "data1": 81,
    "action": "deck.b.loop_halve",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
    "channel": 1,
    "data1": 83,
    "action": "deck.b.loop_double",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
@@ -913,56 +929,64 @@
    "channel": 9,
    "data1": 32,
    "action": "deck.b.jump.-1",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
    "channel": 9,
    "data1": 33,
    "action": "deck.b.jump.1",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
    "channel": 9,
    "data1": 34,
    "action": "deck.b.jump.-2",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
    "channel": 9,
    "data1": 35,
    "action": "deck.b.jump.2",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
    "channel": 9,
    "data1": 36,
    "action": "deck.b.jump.-4",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
    "channel": 9,
    "data1": 37,
    "action": "deck.b.jump.4",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
    "channel": 9,
    "data1": 38,
    "action": "deck.b.jump.-8",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "note",
    "channel": 9,
    "data1": 39,
    "action": "deck.b.jump.8",
-   "control": "button"
+   "control": "button",
+   "led": true
   },
   {
    "kind": "cc",
@@ -1001,5 +1025,17 @@
   3,
   1,
   247
+ ],
+ "vu_meter": [
+  {
+   "deck": 0,
+   "channel": 0,
+   "cc": 2
+  },
+  {
+   "deck": 1,
+   "channel": 1,
+   "cc": 2
+  }
  ]
 }

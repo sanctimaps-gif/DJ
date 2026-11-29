@@ -147,6 +147,8 @@ export class WebMidi {
     if (!added.length && !removed.length) return;
     this.emit('midi.devices', { connected: [...now], added, removed });
     if (added.length) this.leds.clear();
+    // Open the controller outputs now so the first lights are not lost.
+    for (const o of this.outputsFor()) void o.open?.().catch?.(() => {});
     for (const port of added) {
       // Ask the controller for the current position of every knob / fader,
       // so the software starts in the same state as the hardware.
@@ -403,56 +405,135 @@ export class WebMidi {
     }
   }
 
-  /** LED feedback: lights the controller's buttons from the engine status. */
+  /** LED feedback: lights the controller's buttons (and level meters) from the engine status. */
   onStatus(st: any) {
     this.status = st;
     if (!this.access || !st) return;
     const outs = this.outputsFor();
     if (!outs.length) return;
-    for (const e of this.mapping) {
-      if (!e.led || e.kind !== 'note') continue;
-      const parts = e.action.split('.');
-      if (parts[0] !== 'deck') continue;
-      const d = st.decks?.[parts[1] === 'a' ? 0 : 1];
-      if (!d) continue;
-      let on = false;
-      switch (parts[2]) {
-        case 'play':
-          on = d.playing;
-          break;
-        case 'cue':
-          on = d.loaded && !d.playing && Math.abs(d.position - d.cue_point) < 0.02;
-          break;
-        case 'sync':
-          on = d.sync_lock;
-          break;
-        case 'pfl':
-          on = !!st.mixer?.pfl?.[parts[1] === 'a' ? 0 : 1];
-          break;
-        case 'loop_in':
-        case 'loop_out':
-        case 'loop_toggle':
-          on = d.loop_active;
-          break;
-        case 'hotcue':
-          on = d.hot_cues?.[Number(parts[3]) - 1] != null;
-          break;
-        case 'loop': {
-          const len = d.bpm > 0 && d.loop_end > d.loop_start ? ((d.loop_end - d.loop_start) * d.bpm) / 60 : 0;
-          on = d.loop_active && Math.abs(len - Number(parts.slice(3).join('.'))) < 0.01;
-          break;
-        }
-      }
-      const key = `${e.channel}:${e.data1}`;
-      if (this.leds.get(key) === on) continue;
-      this.leds.set(key, on);
+    const now = performance.now();
+    // Full refresh every 2 s: a message lost while the port was opening, or a
+    // controller that reset its lights, is corrected automatically.
+    if (now - this.ledRefresh > 2000) {
+      this.ledRefresh = now;
+      this.leds.clear();
+    }
+    const send = (bytes: number[]) => {
       for (const o of outs) {
         try {
-          o.send([0x90 | e.channel, e.data1, on ? 0x7f : 0x00]);
+          o.send(bytes);
+        } catch {
+          /* port gone */
+        }
+      }
+    };
+    for (const [key, ch, note, on] of ledStates(this.mapping, st, now)) {
+      if (this.leds.get(key) === on) continue;
+      this.leds.set(key, on);
+      send([0x90 | ch, note, on ? 0x7f : 0x00]);
+    }
+    // Channel level meters.
+    const vu = this.profileVu();
+    if (vu.length && now - this.vuAt > 50) {
+      this.vuAt = now;
+      for (const v of vu) {
+        const m = st.decks?.[v.deck]?.meter;
+        const val = m ? Math.min(127, Math.round(Math.max(m.peak_l, m.peak_r) * 150)) : 0;
+        const k = `vu:${v.channel}:${v.cc}`;
+        const prev = (this.leds.get(k) as unknown as number) ?? -10;
+        if (Math.abs(prev - val) < 2 && !(val === 0 && prev !== 0)) continue;
+        (this.leds as Map<string, unknown>).set(k, val);
+        send([0xb0 | v.channel, v.cc, val]);
+      }
+    }
+  }
+
+  private ledRefresh = 0;
+  private vuAt = 0;
+  private profileVu(): { deck: number; channel: number; cc: number }[] {
+    const p = BUILTIN.find((b) => b.name === this.profileName);
+    return (p as any)?.vu_meter ?? [];
+  }
+
+  /** "Tester les lumières": all mapped lights on for 1.5 s. Returns the output ports found. */
+  testLights(): string[] {
+    const outs = this.outputsFor();
+    for (const e of this.mapping) {
+      if (!e.led || e.kind !== 'note') continue;
+      for (const o of outs) {
+        try {
+          o.send([0x90 | e.channel, e.data1, 0x7f]);
         } catch {
           /* port gone */
         }
       }
     }
+    setTimeout(() => this.leds.clear(), 1500);
+    this.ledRefresh = performance.now();
+    return outs.map((o: any) => String(o.name));
   }
+
+}
+
+/** Desired LED states [key, channel, note, on] for a mapping and an engine status. */
+export function ledStates(mapping: MapEntry[], st: any, now: number): [string, number, number, boolean][] {
+  const blink = Math.floor(now / 500) % 2 === 0;
+  const out: [string, number, number, boolean][] = [];
+  const seen = new Set<string>();
+  for (const e of mapping) {
+    if (!e.led || e.kind !== 'note') continue;
+    const parts = e.action.split('.');
+    if (parts[0] !== 'deck') continue;
+    const deck = parts[1] === 'a' ? 0 : 1;
+    const d = st.decks?.[deck];
+    if (!d) continue;
+    const atCue = Math.abs(d.position - d.cue_point) < 0.02;
+    let on = false;
+    switch (parts[2]) {
+      case 'play':
+        // Pioneer style: solid while playing, blinking when loaded and paused.
+        on = d.playing || (d.loaded && blink);
+        break;
+      case 'cue':
+        on = d.loaded && (d.playing ? false : atCue || blink);
+        break;
+      case 'sync':
+      case 'sync_lock':
+        on = d.sync_lock;
+        break;
+      case 'pfl':
+        on = !!st.mixer?.pfl?.[deck];
+        break;
+      case 'loop_in':
+      case 'loop_out':
+        on = d.loop_active || (d.loop_in_pending != null && d.loop_in_pending >= 0 && blink);
+        break;
+      case 'loop_toggle':
+        on = d.loop_active;
+        break;
+      case 'loop_halve':
+      case 'loop_double':
+        on = d.loop_active;
+        break;
+      case 'hotcue':
+        on = d.hot_cues?.[Number(parts[3]) - 1] != null;
+        break;
+      case 'loop': {
+        const len = d.bpm > 0 && d.loop_end > d.loop_start ? ((d.loop_end - d.loop_start) * d.bpm) / 60 : 0;
+        on = d.loaded && (!d.loop_active || Math.abs(len - Number(parts.slice(3).join('.'))) < 0.01);
+        break;
+      }
+      case 'jump':
+      case 'start':
+        on = d.loaded;
+        break;
+      default:
+        continue;
+    }
+    const key = `${e.channel}:${e.data1}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push([key, e.channel, e.data1, on]);
+  }
+  return out;
 }

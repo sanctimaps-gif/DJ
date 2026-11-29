@@ -122,6 +122,10 @@ pub struct Controller {
     pub(crate) midi_opts: MidiOptions,
     pub(crate) jog_touched: [bool; NUM_DECKS],
     pub(crate) midi_monitor: bool,
+    led_refresh: Instant,
+    vu_at: Instant,
+    vu_sent: [i32; NUM_DECKS],
+    started: Instant,
     /// LED state last sent to the controller, keyed by (channel, note).
     leds: std::collections::HashMap<(u8, u8), bool>,
 }
@@ -305,6 +309,10 @@ impl Controller {
             midi_opts: Default::default(),
             jog_touched: [false; NUM_DECKS],
             midi_monitor: false,
+            led_refresh: Instant::now(),
+            vu_at: Instant::now(),
+            vu_sent: [-10; NUM_DECKS],
+            started: Instant::now(),
             leds: Default::default(),
         };
         c.open_audio(audio_cfg);
@@ -715,12 +723,19 @@ impl Controller {
         }
     }
 
-    /// LED feedback: lights the controller's buttons from the engine status.
+    /// LED feedback: lights the controller's buttons (and level meters) from the engine status.
     fn update_leds(&mut self, st: &EngineStatus) {
         let Some(m) = self.midi.as_mut() else { return };
         if !m.has_outputs() {
             return;
         }
+        // Full refresh every 2 s (lost messages, controller that reset its lights).
+        if self.led_refresh.elapsed() > Duration::from_secs(2) {
+            self.led_refresh = Instant::now();
+            self.leds.clear();
+            self.vu_sent = [-10; NUM_DECKS];
+        }
+        let blink = (self.started.elapsed().as_millis() / 500) % 2 == 0;
         for e in self.midi_map.iter().filter(|e| e.led && e.kind == "note") {
             let parts: Vec<&str> = e.action.split('.').collect();
             if parts.len() < 3 || parts[0] != "deck" {
@@ -728,18 +743,22 @@ impl Controller {
             }
             let deck = if parts[1] == "a" { 0 } else { 1 };
             let d = &st.decks[deck];
+            let at_cue = (d.position - d.cue_point).abs() < 0.02;
             let on = match parts[2] {
-                "play" => d.playing,
-                "cue" => d.loaded && !d.playing && (d.position - d.cue_point).abs() < 0.02,
+                // Pioneer style: solid while playing, blinking when loaded and paused.
+                "play" => d.playing || (d.loaded && blink),
+                "cue" => d.loaded && !d.playing && (at_cue || blink),
                 "sync" | "sync_lock" => d.sync_lock,
                 "pfl" => st.mixer.pfl[deck],
-                "loop_in" | "loop_out" | "loop_toggle" => d.loop_active,
+                "loop_in" | "loop_out" => d.loop_active || (d.loop_in_pending.is_finite() && blink),
+                "loop_toggle" | "loop_halve" | "loop_double" => d.loop_active,
                 "hotcue" => parts.get(3).and_then(|i| i.parse::<usize>().ok()).and_then(|i| d.hot_cues.get(i.wrapping_sub(1))).map(|h| h.is_finite()).unwrap_or(false),
                 "loop" => {
                     let want: f64 = parts[3..].join(".").parse().unwrap_or(-1.0);
                     let len = if d.bpm > 0.0 && d.loop_end > d.loop_start { (d.loop_end - d.loop_start) * d.bpm / 60.0 } else { 0.0 };
-                    d.loop_active && (len - want).abs() < 0.01
+                    d.loaded && (!d.loop_active || (len - want).abs() < 0.01)
                 }
+                "jump" | "start" => d.loaded,
                 _ => continue,
             };
             if self.leds.get(&(e.channel, e.data1)) == Some(&on) {
@@ -748,6 +767,38 @@ impl Controller {
             self.leds.insert((e.channel, e.data1), on);
             m.send_all(&[0x90 | e.channel, e.data1, if on { 0x7F } else { 0x00 }]);
         }
+        // Channel level meters of the built-in profile.
+        if self.vu_at.elapsed() > Duration::from_millis(50) {
+            self.vu_at = Instant::now();
+            for (deck, ch, cc) in crate::midi::builtin_vu(&self.midi_profile) {
+                if deck >= NUM_DECKS {
+                    continue;
+                }
+                let mt = st.decks[deck].meter;
+                let val = (mt.peak_l.max(mt.peak_r) * 150.0).round().clamp(0.0, 127.0) as i32;
+                let prev = self.vu_sent[deck];
+                if (prev - val).abs() < 2 && !(val == 0 && prev != 0) {
+                    continue;
+                }
+                self.vu_sent[deck] = val;
+                m.send_all(&[0xB0 | ch, cc, val as u8]);
+            }
+        }
+    }
+
+    /// "Tester les lumières": every mapped light on (cleared by the next refresh).
+    pub(crate) fn test_lights(&mut self) -> Vec<String> {
+        let Some(m) = self.midi.as_mut() else { return vec![] };
+        for e in self.midi_map.iter().filter(|e| e.led && e.kind == "note") {
+            m.send_all(&[0x90 | e.channel, e.data1, 0x7F]);
+        }
+        self.led_refresh = Instant::now() - Duration::from_millis(500);
+        self.leds.clear();
+        // Keep them on until the next refresh (≈1.5 s): mark as "on" so they are not resent off now.
+        for e in self.midi_map.iter().filter(|e| e.led && e.kind == "note") {
+            self.leds.insert((e.channel, e.data1), true);
+        }
+        m.output_names()
     }
 
     fn on_midi(&mut self, port: &str, bytes: &[u8]) {
