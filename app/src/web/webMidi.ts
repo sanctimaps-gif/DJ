@@ -88,6 +88,14 @@ export class WebMidi {
   private status: any = null;
   private mixerPfl = [false, false];
   private fxOn = [[false, false, false], [false, false, false]];
+  private jogTouched = [false, false];
+  /** Sensitivity: jog edge (bend), platter (scratch), browse rows per click, tempo pickup. */
+  opts = { bend: 2.5, scratch: 1, browse: 1, pickup: true };
+  setOptions(o: Partial<WebMidi['opts']>) {
+    const c = (x: unknown, lo: number, hi: number, d: number) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d);
+    this.opts = { bend: c(o.bend, 0.1, 10, this.opts.bend), scratch: c(o.scratch, 0.1, 5, this.opts.scratch), browse: c(o.browse, 1, 10, this.opts.browse), pickup: typeof o.pickup === 'boolean' ? o.pickup : this.opts.pickup };
+    return this.opts;
+  }
 
   constructor(private req: Req, private emit: Emit, saved: MapEntry[] | undefined) {
     if (saved && saved.length) {
@@ -266,19 +274,21 @@ export class WebMidi {
           }
           return;
         case 'jog':
-          if (v.rel) return r('deck.jog', { deck, revolutions: v.rel * scale });
+          if (v.rel) return r('deck.jog', { deck, revolutions: v.rel * scale * (this.jogTouched[deck] ? this.opts.scratch : this.opts.bend) });
           return;
         case 'jog_search':
           if (v.rel) return r('deck.jog_search', { deck, revolutions: v.rel * scale });
           return;
         case 'jog_touch':
-          if (v.pressed !== undefined) return r('deck.jog_touch', { deck, touched: v.pressed });
+          if (v.pressed === undefined) return;
+          this.jogTouched[deck] = v.pressed;
+          return r('deck.jog_touch', { deck, touched: v.pressed });
           return;
         case 'pitch': {
           if (v.abs === undefined) return;
           const range = ds?.pitch_range ?? 0.08;
           const sw = ds?.loaded && range > 0 ? (1 - ds.pitch / range) / 2 : undefined;
-          if (!this.takeOver(e.action, v.abs, sw)) return;
+          if (this.opts.pickup && !this.takeOver(e.action, v.abs, sw)) return;
           return r('deck.pitch', { deck, pitch: (1 - 2 * v.abs) * range });
         }
         case 'bend_up':
@@ -353,12 +363,11 @@ export class WebMidi {
     if (parts[0] === 'mixer' && v.abs !== undefined) {
       const param = { crossfader: 'crossfader', master: 'master', cue_mix: 'cue_mix', headphone: 'headphone' }[parts[1]];
       if (!param) return;
-      if (param === 'crossfader' && !this.takeOver(e.action, v.abs, st?.mixer?.crossfader)) return;
       this.emit('midi.control', { action: e.action, value: v.abs });
       return r('mixer.set', { param, value: v.abs });
     }
     if (parts[0] === 'browser' && v.pressed !== false) {
-      this.emit('midi.action', { action: e.action, delta: v.rel ?? 1 });
+      this.emit('midi.action', { action: e.action, delta: Math.round((v.rel ?? 1) * this.opts.browse) });
     }
   }
 

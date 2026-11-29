@@ -130,8 +130,7 @@
    "data1": 0,
    "action": "deck.a.pitch",
    "control": "absolute",
-   "msb14": true,
-   "invert": true
+   "msb14": true
   },
   {
    "kind": "cc",
@@ -612,8 +611,7 @@
    "data1": 0,
    "action": "deck.b.pitch",
    "control": "absolute",
-   "msb14": true,
-   "invert": true
+   "msb14": true
   },
   {
    "kind": "cc",

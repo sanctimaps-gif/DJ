@@ -90,8 +90,8 @@ await test('PLAY A depuis le contrôleur + voyant PLAY allumé', async () => {
 });
 
 await test('tempo 14 bits (MSB + LSB)', async () => {
-  await midi([0xb0, 0x20, 0x00]); // LSB pitch
-  await midi([0xb0, 0x00, 0x00]); // fader at the top = −range (Pioneer convention)
+  await midi([0xb0, 0x20, 0x7f]); // LSB pitch
+  await midi([0xb0, 0x00, 0x7f]); // fader at the top (marked −) = −range
   await wait(300);
   const d = (await st()).decks[0];
   assert(Math.abs(d.pitch + d.pitch_range) < 0.002, `pitch ${d.pitch} range ${d.pitch_range}`);
@@ -116,13 +116,13 @@ await test('tempo : pas de saut après un changement logiciel (pickup)', async (
   await wait(300);
   let d = (await st()).decks[0];
   assert(Math.abs(d.pitch + 0.04) < 0.002, `pitch kept ${d.pitch}`);
-  // Fader moved up past the software value → takes over.
-  await midi([0xb0, 0x00, 0x30]);
-  await midi([0xb0, 0x00, 0x18]);
+  // Fader moved towards − past the software value → takes over.
+  await midi([0xb0, 0x00, 0x50]);
+  await midi([0xb0, 0x00, 0x68]);
   await wait(300);
   d = (await st()).decks[0];
   assert(d.pitch < -0.04, `pitch follows fader again ${d.pitch}`);
-  await midi([0xb0, 0x00, 0x1c]);
+  await midi([0xb0, 0x00, 0x64]);
   await wait(200);
   await midi([0xb0, 0x00, 0x40]);
   await wait(300);
@@ -228,6 +228,18 @@ await test('assistant « Configurer ma platine » (contrôleur quelconque)', asy
   assert((await st()).decks[0].playing !== before, 'PLAY appris pilote la platine');
   const profs = await p.evaluate(() => window.__nexusWeb.request('midi.profiles'));
   assert(profs.some((x) => x.device_match === 'DDJ-400'), 'profil enregistré pour le port');
+});
+
+await test('bouton « ⇅ Tempo » inverse le sens + réglages de sensibilité', async () => {
+  // Wizard mapping is active: its tempo is cc 0x11 ch4 (absolute, 7-bit).
+  await p.click('[data-testid=flip-tempo]');
+  await wait(300);
+  await midi([0xb3, 0x11, 0x7f]);
+  await wait(300);
+  const d = (await st()).decks[0];
+  assert(Math.abs(d.pitch - d.pitch_range) < 0.003, `flipped tempo ${d.pitch}`);
+  const o = await p.evaluate(() => window.__nexusWeb.request('midi.options', { bend: 4 }));
+  assert(o.bend === 4 && o.scratch === 1, JSON.stringify(o));
 });
 
 await test('import d’un mapping Mixxx (.midi.xml)', async () => {

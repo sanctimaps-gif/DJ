@@ -278,6 +278,51 @@ function CopyRow() {
 
 const MIDI_KIND: Record<MidiMessage['kind'], MappingEntry['kind']> = { note_on: 'note', note_off: 'note', cc: 'cc', pitch_bend: 'pitchbend' };
 
+function ControllerSensitivity({ onMapping }: { onMapping: (m: MappingEntry[]) => void }) {
+  const { prefs, setPrefs, toast } = useUi();
+  const flip = async (re: RegExp, label: string) => {
+    const m = await call<MappingEntry[]>('midi.get_mapping');
+    let n = 0;
+    const next = m.map((e) => (re.test(e.action) && e.control !== 'button' ? (n++, { ...e, invert: !e.invert }) : e));
+    if (!n) return toast('warning', `Aucune commande « ${label} » dans le mapping actuel.`);
+    await call('midi.set_mapping', { mapping: next });
+    onMapping(next);
+    toast('success', `${label} : sens inversé (${n} commande${n > 1 ? 's' : ''}). Pensez à « Enregistrer le profil ».`);
+  };
+  const o = { ...DEFAULT_PREFS.controller, ...(prefs.controller ?? {}) };
+  const set = (p: Partial<typeof o>) => {
+    const next = { ...o, ...p };
+    setPrefs({ controller: next });
+    fire('midi.options', next);
+  };
+  const slider = (label: string, key: 'bend' | 'scratch' | 'browse', min: number, max: number, step: number, hint: string) => (
+    <label className="flex items-center gap-2 text-[11.5px]" title={hint}>
+      <span className="w-36 text-ink-200">{label}</span>
+      <input type="range" min={min} max={max} step={step} value={o[key]} onChange={(e) => set({ [key]: Number(e.target.value) })} className="flex-1" data-testid={`sens-${key}`} />
+      <span className="lcd w-10 text-right">×{o[key]}</span>
+    </label>
+  );
+  return (
+    <div className="mb-2 space-y-1 rounded-md border border-ink-600 p-2">
+      <div className="label">Sensibilité de la platine</div>
+      {slider('Jog : pitch bend (bord)', 'bend', 0.5, 8, 0.5, 'Force du ralenti / accéléré quand on tourne le bord du jog pendant la lecture.')}
+      {slider('Jog : scratch (dessus)', 'scratch', 0.5, 3, 0.25, '×1 = comme un vinyle (un tour de jog = un tour de disque).')}
+      {slider('Navigation (BROWSE)', 'browse', 1, 5, 1, 'Nombre de morceaux sautés par cran de l’encodeur.')}
+      <label className="flex items-center gap-2 text-[11.5px]" title="Après un SYNC ou un réglage à la souris, le fader de tempo reprend la main sans saut quand il atteint la valeur actuelle.">
+        <input type="checkbox" checked={o.pickup} onChange={(e) => set({ pickup: e.target.checked })} /> Tempo sans saut (pickup) après SYNC / souris
+      </label>
+      <div className="flex flex-wrap items-center gap-1 pt-1 text-[11px]">
+        <span className="text-ink-300">Une commande va à l’envers ?</span>
+        <button className="btn !h-6" onClick={() => flip(/\.pitch$/, 'Tempo')} data-testid="flip-tempo">⇅ Tempo</button>
+        <button className="btn !h-6" onClick={() => flip(/\.(jog|jog_search)$/, 'Jogs')} data-testid="flip-jog">⇅ Jogs</button>
+        <button className="btn !h-6" onClick={() => flip(/^browser\.scroll$/, 'Navigation')}>⇅ Navigation</button>
+        <button className="btn !h-6" onClick={() => flip(/\.filter$/, 'Filtre')}>⇅ Filtre</button>
+        <button className="btn !h-6" onClick={() => flip(/crossfader$/, 'Crossfader')}>⇅ Crossfader</button>
+      </div>
+    </div>
+  );
+}
+
 function ControllersTab() {
   const { prefs, setPrefs, toast } = useUi();
   const ports = useEngine((s) => s.midiPorts);
@@ -349,6 +394,7 @@ function ControllersTab() {
           <MixxxImportButton onDone={setMapping} />
           <span className="w-full text-[10.5px] text-ink-400">Toute platine MIDI fonctionne : l’assistant vous demande de bouger chaque commande, puis le profil se recharge tout seul au branchement. Pioneer DDJ-400 / DDJ-FLX4 : profil intégré automatique.</span>
         </div>
+        <ControllerSensitivity onMapping={setMapping} />
         {wizard && <ControllerWizard onClose={() => setWizard(false)} onDone={setMapping} />}
         <div className="mb-2 flex flex-wrap items-center gap-1">
           <select className="input min-w-[200px]" value={learnAction ?? ''} onChange={(e) => setLearnAction(e.target.value || null)} data-testid="midi-learn-action">
@@ -370,6 +416,11 @@ function ControllersTab() {
               <span className="lcd w-28 text-ink-300">{m.kind} ch{m.channel + 1} #{m.data1}</span>
               <span className="flex-1">{m.action}</span>
               <span className="text-ink-400">{m.control}</span>
+              {m.control !== 'button' && (
+                <button className={`btn !h-5 !px-1 !text-[9.5px] ${m.invert ? 'on' : ''}`} title="Inverser le sens de cette commande (+ ↔ −)" onClick={() => { const n = mapping.map((x, k) => (k === i ? { ...x, invert: !x.invert } : x)); setMapping(n); void call('midi.set_mapping', { mapping: n }); }} data-testid={`invert-${i}`}>
+                  ⇅ {m.invert ? 'inversé' : 'sens'}
+                </button>
+              )}
               <button className="text-ink-300 hover:text-danger" onClick={() => { const n = mapping.filter((_, k) => k !== i); setMapping(n); void call('midi.set_mapping', { mapping: n }); }}>✕</button>
             </div>
           ))}

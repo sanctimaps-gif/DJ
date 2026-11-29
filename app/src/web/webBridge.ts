@@ -1389,6 +1389,8 @@ export class WebBridge implements NexusBridge {
         this.saveKv('settings');
         return { entries: m.length };
       }
+      case 'midi.options':
+        return this.midi?.setOptions(a) ?? {};
       case 'midi.builtin':
         return BUILTIN;
       case 'midi.profiles':

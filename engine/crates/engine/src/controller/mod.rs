@@ -67,6 +67,25 @@ struct DeckCtl {
     loading: bool,
 }
 
+/// Sensitivity of the controller's jogs / encoders and tempo pickup.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MidiOptions {
+    /// Multiplier when the jog is turned by its edge (pitch bend).
+    pub bend: f64,
+    /// Multiplier when the platter is touched (scratch); 1 = vinyl-accurate.
+    pub scratch: f64,
+    /// Browse encoder: rows per click.
+    pub browse: f64,
+    /// Tempo fader soft takeover after SYNC / mouse.
+    pub pickup: bool,
+}
+
+impl Default for MidiOptions {
+    fn default() -> Self {
+        Self { bend: 2.5, scratch: 1.0, browse: 1.0, pickup: true }
+    }
+}
+
 pub struct Controller {
     opts: Options,
     out: Out,
@@ -99,6 +118,9 @@ pub struct Controller {
     cc_lsb: std::collections::HashMap<(u8, u8), u8>,
     midi_profile: String,
     pickup: crate::midi::Pickup,
+    /// Controller sensitivity options (set by the UI with `midi.options`).
+    pub(crate) midi_opts: MidiOptions,
+    pub(crate) jog_touched: [bool; NUM_DECKS],
     /// LED state last sent to the controller, keyed by (channel, note).
     leds: std::collections::HashMap<(u8, u8), bool>,
 }
@@ -279,6 +301,8 @@ impl Controller {
             cc_lsb: Default::default(),
             midi_profile: String::new(),
             pickup: Default::default(),
+            midi_opts: Default::default(),
+            jog_touched: [false; NUM_DECKS],
             leds: Default::default(),
         };
         c.open_audio(audio_cfg);

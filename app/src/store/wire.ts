@@ -25,6 +25,7 @@ export async function initialSync() {
   try {
     const settings = await call<Record<string, any>>('settings.get_all');
     if (settings['ui.prefs']) useUi.getState().setPrefs({ ...DEFAULT_PREFS, ...settings['ui.prefs'], shortcuts: { ...DEFAULT_PREFS.shortcuts, ...(settings['ui.prefs'].shortcuts ?? {}) } }, false);
+    fire('midi.options', { ...DEFAULT_PREFS.controller, ...(useUi.getState().prefs.controller ?? {}) });
     const session = settings['session.decks'] as { deck: number; track_id: number; position: number }[] | undefined;
     if (useUi.getState().prefs.restoreSession && Array.isArray(session)) {
       for (const s of session) if (s?.track_id) fire('deck.load', { deck: s.deck, track_id: s.track_id, start_at: s.position });

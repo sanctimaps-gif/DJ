@@ -13,6 +13,8 @@ export interface Prefs {
   shortcuts: Record<string, string>;
   autoAnalyze: boolean;
   restoreSession: boolean;
+  /** Controller sensitivity (jog edge, platter, browse encoder, tempo pickup). */
+  controller: { bend: number; scratch: number; browse: number; pickup: boolean };
   energyKeys: boolean;
   xfStep: number;
   waveZoom: number;
@@ -31,6 +33,7 @@ export const DEFAULT_PREFS: Prefs = {
   shortcuts: DEFAULT_SHORTCUTS,
   autoAnalyze: true,
   restoreSession: true,
+  controller: { bend: 2.5, scratch: 1, browse: 1, pickup: true },
   energyKeys: false,
   xfStep: 0.05,
   waveZoom: 1,

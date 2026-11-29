@@ -33,6 +33,10 @@ Branchez la DDJ-400 en USB : le profil « Pioneer DDJ-400 » s’active tout seu
 - **Pickup (anti-saut)** du fader de tempo et du crossfader : après un SYNC ou un réglage à la souris, bouger le fader ne fait pas sauter la valeur ; il reprend la main quand il atteint la valeur actuelle (un message indique dans quel sens le pousser).
 - Voyants : site et application desktop.
 
+**Sens et sensibilité** (Paramètres → Contrôleurs → « Sensibilité de la platine »)
+- Boutons ⇅ Tempo / Jogs / Navigation / Filtre / Crossfader : inversent le sens d’un clic ; chaque ligne du mapping a aussi son bouton ⇅.
+- Curseurs : pitch bend au bord du jog (×2,5 par défaut), scratch (×1 = vinyle), navigation (morceaux par cran) ; case « tempo sans saut ».
+
 **Son par la DDJ-400** : la DDJ-400 a sa propre carte son (Master sur les sorties 1/2, casque sur 3/4).
 - Application desktop : Paramètres → Audio → périphérique « DDJ-400 », Master 1/2, casque 3/4.
 - Site : une enceinte branchée sur la sortie MASTER de la platine reçoit le son dès que le site envoie l’audio vers la carte son de la platine. Si le navigateur cache le nom des cartes son, un bandeau « Envoyer le son vers la platine » apparaît en bas : un clic (et « Autoriser » sur la demande du navigateur) suffit. On peut aussi cliquer sur le nom de la sortie, en haut à gauche, pour la changer.

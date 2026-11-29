@@ -233,9 +233,9 @@ fn ddj400_profile_drives_the_engine() {
     e.ok("midi.inject", json!({"bytes": [0x90, 0x0B, 0x7F]}));
     e.ok("midi.inject", json!({"bytes": [0x80, 0x0B, 0x00]}));
     assert_eq!(e.settle(200)["decks"][0]["playing"], true);
-    // Tempo fader (14-bit): LSB then MSB, top = slower (−8 %)
-    e.ok("midi.inject", json!({"bytes": [0xB0, 0x20, 0x00]}));
-    e.ok("midi.inject", json!({"bytes": [0xB0, 0x00, 0x00]}));
+    // Tempo fader (14-bit): LSB then MSB, top (127, marked − on the DDJ) = slower (−8 %)
+    e.ok("midi.inject", json!({"bytes": [0xB0, 0x20, 0x7F]}));
+    e.ok("midi.inject", json!({"bytes": [0xB0, 0x00, 0x7F]}));
     let p = e.settle(150)["decks"][0]["pitch"].as_f64().unwrap();
     assert!((p + 0.08).abs() < 1e-3, "pitch {p}");
     e.ok("midi.inject", json!({"bytes": [0xB0, 0x20, 0x00]}));

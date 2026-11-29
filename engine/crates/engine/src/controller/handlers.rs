@@ -774,6 +774,22 @@ impl Controller {
                 })
             }
             "midi.get_mapping" => Some(Ok(serde_json::to_value(&self.midi_map).unwrap_or(Value::Null))),
+            "midi.options" => {
+                let o = &mut self.midi_opts;
+                if let Some(x) = a.get("bend").and_then(Value::as_f64) {
+                    o.bend = x.clamp(0.1, 10.0);
+                }
+                if let Some(x) = a.get("scratch").and_then(Value::as_f64) {
+                    o.scratch = x.clamp(0.1, 5.0);
+                }
+                if let Some(x) = a.get("browse").and_then(Value::as_f64) {
+                    o.browse = x.clamp(1.0, 10.0);
+                }
+                if let Some(x) = a.get("pickup").and_then(Value::as_bool) {
+                    o.pickup = x;
+                }
+                Some(Ok(json!({"bend": o.bend, "scratch": o.scratch, "browse": o.browse, "pickup": o.pickup})))
+            }
             "midi.builtin" => Some(Ok(json!(crate::midi::BUILTIN_PROFILES.iter().filter_map(|p| serde_json::from_str::<Value>(p).ok()).collect::<Vec<_>>()))),
             "midi.profiles" => lib_async!(|l: &mut nexus_library::Library| -> anyhow::Result<Value> { Ok(serde_json::to_value(l.midi_profiles()?)?) }),
             "midi.save_profile" => {
@@ -860,7 +876,8 @@ pub(crate) fn midi_action(c: &mut Controller, action: &str, v: ActionValue, scal
                 }
                 ["jog"] => {
                     if let Some(r) = rel(v) {
-                        c.send(Command::JogMove { deck, revolutions: r as f64 * scale })
+                        let mult = if c.jog_touched[deck] { c.midi_opts.scratch } else { c.midi_opts.bend };
+                        c.send(Command::JogMove { deck, revolutions: r as f64 * scale * mult })
                     }
                 }
                 ["jog_search"] => {
@@ -870,6 +887,7 @@ pub(crate) fn midi_action(c: &mut Controller, action: &str, v: ActionValue, scal
                 }
                 ["jog_touch"] => {
                     if let ActionValue::Pressed(p) = v {
+                        c.jog_touched[deck] = p;
                         c.send(Command::JogTouch { deck, touched: p })
                     }
                 }
@@ -878,7 +896,7 @@ pub(crate) fn midi_action(c: &mut Controller, action: &str, v: ActionValue, scal
                         let range = ds.map(|s| s.pitch_range).unwrap_or(0.08);
                         // Pickup: after SYNC (or a mouse move) the fader must reach the current tempo first.
                         let sw = ds.filter(|s| s.loaded && range > 0.0).map(|s| ((1.0 - s.pitch / range) / 2.0) as f32);
-                        let (apply, engaged) = c.pickup.take(action, x, sw);
+                        let (apply, engaged) = if c.midi_opts.pickup { c.pickup.take(action, x, sw) } else { (true, false) };
                         if engaged {
                             c.out.event("midi.pickup", json!({"action": action, "target": sw, "value": x}));
                         }
@@ -978,15 +996,7 @@ pub(crate) fn midi_action(c: &mut Controller, action: &str, v: ActionValue, scal
         ["mixer", p] => {
             if let Some(x) = absf(v) {
                 match *p {
-                    "crossfader" => {
-                        let (apply, engaged) = c.pickup.take(action, x, st.map(|s| s.mixer.crossfader));
-                        if engaged {
-                            c.out.event("midi.pickup", json!({"action": action, "target": st.map(|s| s.mixer.crossfader), "value": x}));
-                        }
-                        if apply {
-                            c.send(Command::SetCrossfader { value: x })
-                        }
-                    }
+                    "crossfader" => c.send(Command::SetCrossfader { value: x }),
                     "master" => c.send(Command::SetMaster { value: x }),
                     "cue_mix" => c.send(Command::SetCueMix { value: x }),
                     "headphone" => c.send(Command::SetHeadphone { value: x }),
@@ -996,7 +1006,7 @@ pub(crate) fn midi_action(c: &mut Controller, action: &str, v: ActionValue, scal
         }
         ["browser", _] => {
             if !matches!(v, ActionValue::Pressed(false)) {
-                c.out.event("midi.action", json!({"action": action, "delta": rel(v).unwrap_or(0)}))
+                c.out.event("midi.action", json!({"action": action, "delta": (rel(v).unwrap_or(0) as f64 * c.midi_opts.browse).round() as i64}))
             }
         }
         _ => {}
