@@ -681,7 +681,7 @@ export class WebBridge implements NexusBridge {
   // ------------------------------------------------------------------ controllers & sound card
   private onMidiEvent(name: string, data: any) {
     this.emit(name, data);
-    if (name === 'midi.profile') this.autoSink(String(data.name ?? ''), String(data.port ?? ''));
+    if (name === 'midi.devices') for (const port of data.added ?? []) void this.autoSink(String(port));
     if (name === 'midi.devices' && this.readyInfo) this.readyInfo.midi_ports = data.connected;
   }
 
@@ -693,17 +693,50 @@ export class WebBridge implements NexusBridge {
     }
   }
 
-  /** A controller with a built-in sound card was plugged in: send the audio there. */
-  private async autoSink(profile: string, port: string) {
+  /** Words of a MIDI port name that also name its sound card (e.g. "DDJ-400"). */
+  private controllerKeys(port: string): string[] {
+    const model = port.match(/[A-Z]{2,}[-\s]?[A-Z0-9]*\d+[A-Z0-9-]*/gi) ?? [];
+    const words = port.split(/[\s:()]+/).filter((w) => w.length >= 3 && !/^(midi|port|usb|audio|out|in|\d+)$/i.test(w));
+    return [...new Set([...model, ...words].map((k) => k.toLowerCase()))];
+  }
+
+  private async findControllerOutput(port: string) {
+    const keys = this.controllerKeys(port);
+    const outs = (await this.outputs()).filter((o) => o.deviceId !== 'default' && o.deviceId !== 'communications');
+    return outs.find((o) => keys.some((k) => /\d/.test(k) && o.label.toLowerCase().includes(k))) ?? outs.find((o) => keys.some((k) => o.label.toLowerCase().includes(k)));
+  }
+
+  /** A controller was plugged in: send the audio to its sound card when the browser shows it. */
+  private async autoSink(port: string) {
     if (this.sink.id || (this.settings['web.sink'] as any)?.manual) return;
-    const key = (port.match(/DDJ-[\w-]+/i)?.[0] ?? profile.split(' ').pop() ?? '').toLowerCase();
-    const o = (await this.outputs()).find((x) => key && x.label.toLowerCase().includes(key));
+    const o = await this.findControllerOutput(port);
     if (o) {
       await this.setSink(o.deviceId, o.label, 'auto').catch(() => {});
-      this.emit('web.notice', { level: 'success', text: `Son envoyé vers la carte son du contrôleur : ${o.label}${this.sink.cue ? ' (casque sur les sorties 3/4)' : ''}.` });
+      this.emit('web.notice', { level: 'success', text: `Son envoyé vers le contrôleur : ${o.label}${this.sink.cue ? ' (casque séparé sur les sorties 3/4)' : ''}.` });
     } else {
-      this.emit('web.notice', { level: 'info', text: `${profile} détectée. Pour que le son sorte par le contrôleur : Paramètres → Audio → sortie « ${profile} » (ou choisissez-la comme sortie par défaut de Windows).` });
+      // The browser hides sound card names until a permission is granted: the UI shows a one-click button.
+      this.emit('web.sink_needed', { port });
     }
+  }
+
+  /** One click: reveal sound card names if needed, then route the audio to the controller. */
+  private async routeController(port: string) {
+    let o = await this.findControllerOutput(port);
+    if (!o && !(await this.outputs()).some((x) => x.label)) {
+      try {
+        const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+        st.getTracks().forEach((t) => t.stop());
+      } catch {
+        throw err('denied', 'Le navigateur a refusé : sans cette autorisation il ne montre pas le nom des cartes son. Autre solution : choisissez la DDJ-400 comme sortie son de Windows (icône haut-parleur → sortie).');
+      }
+      o = await this.findControllerOutput(port);
+    }
+    if (!o) {
+      const names = (await this.outputs()).map((x) => x.label).filter(Boolean);
+      throw err('not_found', `Carte son du contrôleur introuvable. Sorties vues : ${names.join(', ') || 'aucune'}. Vérifiez le câble USB, ou choisissez la sortie dans Paramètres → Audio.`);
+    }
+    await this.setSink(o.deviceId, o.label, 'manual');
+    return { info: this.audioInfo() };
   }
 
   private async setSink(id: string, label: string, mode: 'manual' | 'auto' | 'restore' = 'manual') {
@@ -757,6 +790,8 @@ export class WebBridge implements NexusBridge {
           labels: outs.some((o) => o.label),
         };
       }
+      case 'audio.route_controller':
+        return this.routeController(String(a.port ?? this.midi?.ports()[0] ?? ''));
       case 'audio.permit_labels':
         // Browsers only reveal sound card names after a media permission.
         try {

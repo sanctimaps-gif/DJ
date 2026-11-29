@@ -30,6 +30,7 @@ Branchez la DDJ-400 en USB : le profil « Pioneer DDJ-400 » s’active tout seu
 
 **Son par la DDJ-400** : la DDJ-400 a sa propre carte son (Master sur les sorties 1/2, casque sur 3/4).
 - Application desktop : Paramètres → Audio → périphérique « DDJ-400 », Master 1/2, casque 3/4.
+- Site : une enceinte branchée sur la sortie MASTER de la platine reçoit le son dès que le site envoie l’audio vers la carte son de la platine. Si le navigateur cache le nom des cartes son, un bandeau « Envoyer le son vers la platine » apparaît en bas : un clic (et « Autoriser » sur la demande du navigateur) suffit. On peut aussi cliquer sur le nom de la sortie, en haut à gauche, pour la changer.
 - Site : le son est envoyé automatiquement vers la sortie « DDJ-400 » si le navigateur en révèle le nom ; sinon Paramètres → Audio → **Afficher les noms des sorties audio** puis choisir la DDJ-400 (Edge/Chrome demandent alors une autorisation « micro » uniquement pour dévoiler les noms des cartes son). Si Windows présente la carte en 4 canaux, le casque est séparé (préécoute réelle) ; si elle n’apparaît qu’en stéréo, utilisez le mode **Split** du mixer. Autre solution : choisir la DDJ-400 comme sortie par défaut de Windows.
 
 > Honnêteté : ce profil a été écrit d’après la table MIDI publiée de la DDJ-400 et testé avec des messages MIDI simulés (tests automatiques), pas encore avec une DDJ-400 physique. Si une commande ne répond pas ou est inversée (ex. sens du fader de tempo), corrigez-la par apprentissage (ci-dessous) et enregistrez le profil.

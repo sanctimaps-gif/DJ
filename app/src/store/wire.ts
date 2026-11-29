@@ -121,7 +121,7 @@ export function wire() {
         break;
       }
       case 'midi.devices':
-        useEngine.setState({ midiPorts: data.connected });
+        useEngine.setState({ midiPorts: data.connected, ...(data.connected?.length ? {} : { sinkNeeded: null }) });
         for (const p of data.added ?? []) ui().toast('info', `Contrôleur MIDI connecté : ${p}`);
         if (data.added?.length) void applySavedProfile(data.added);
         for (const p of data.removed ?? []) ui().toast('warning', `Contrôleur MIDI déconnecté : ${p}`);
@@ -131,6 +131,9 @@ export function wire() {
         break;
       case 'web.notice':
         ui().toast(data.level, data.text, 9000);
+        break;
+      case 'web.sink_needed':
+        useEngine.setState({ sinkNeeded: data.port });
         break;
       case 'audio.changed':
         audioVersion++;

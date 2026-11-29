@@ -138,7 +138,7 @@ export const TopBar = memo(function TopBar() {
         <span className="rounded border border-ink-500 px-1 text-[9px] font-bold tracking-widest text-ink-300">PRO 1.0</span>
       </div>
       <div className="mx-2 h-5 w-px bg-ink-600" />
-      <div className="flex items-center gap-1.5 text-[11px]" data-testid="engine-state" title={audio ? `${audio.device} — ${audio.host}` : ''}>
+      <div className="flex cursor-pointer items-center gap-1.5 text-[11px] hover:opacity-80" data-testid="engine-state" onClick={() => useUi.getState().openSettings('audio')} title={audio ? `Sortie son : ${audio.device} — cliquer pour changer` : ''}>
         <span className={`h-2 w-2 rounded-full ${ok ? (audio?.backend === 'null' ? 'bg-warn' : 'bg-ok') : engineState === 'crashed' ? 'bg-danger' : 'bg-ink-400'}`} />
         <span className="max-w-[300px] truncate text-ink-200">{ok ? audio?.device ?? 'Audio' : engineState === 'crashed' ? 'Moteur arrêté' : 'Démarrage du moteur…'}</span>
         {audio && <span className="lcd text-ink-400">{audio.sample_rate / 1000} kHz{audio.buffer_size ? ` · ${audio.buffer_size}` : ''}{audio.latency_ms ? ` · ${audio.latency_ms.toFixed(1)} ms` : ''}</span>}

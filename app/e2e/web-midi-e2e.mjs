@@ -218,6 +218,38 @@ await test('import d’un mapping Mixxx (.midi.xml)', async () => {
   await wait(300);
   assert((await st()).mixer.crossfader < 0.01, 'crossfader importé');
 });
+await test('noms des cartes son masqués → bouton « Envoyer le son vers la platine »', async () => {
+  const c2 = await b.newContext({ viewport: { width: 1366, height: 657 } });
+  await c2.addInitScript(() => {
+    const input = { name: 'DDJ-400', state: 'connected', onmidimessage: null };
+    navigator.requestMIDIAccess = async () => ({ inputs: new Map([['in', input]]), outputs: new Map(), onstatechange: null });
+    window.__perm = false;
+    navigator.mediaDevices.enumerateDevices = async () => [
+      { kind: 'audiooutput', deviceId: 'default', label: window.__perm ? 'Par défaut - Haut-parleurs (Realtek)' : '' },
+      { kind: 'audiooutput', deviceId: 'rtk', label: window.__perm ? 'Haut-parleurs (Realtek(R) Audio)' : '' },
+      { kind: 'audiooutput', deviceId: 'ddj-id', label: window.__perm ? 'Haut-parleurs (DDJ-400)' : '' },
+    ];
+    navigator.mediaDevices.getUserMedia = async () => {
+      window.__perm = true;
+      return { getTracks: () => [] };
+    };
+    window.__sink = '';
+    AudioContext.prototype.setSinkId = async function (id) {
+      window.__sink = id;
+    };
+  });
+  const q = await c2.newPage();
+  q.on('pageerror', (e) => errs.push(e.message));
+  await q.goto(base);
+  await q.waitForSelector('[data-testid=sound-route]', { timeout: 8000 });
+  await q.screenshot({ path: `${out}/web-sound-route.png` });
+  await q.click('[data-testid=sound-route-go]');
+  await q.waitForFunction(() => window.__sink === 'ddj-id', null, { timeout: 4000 });
+  await q.waitForSelector('[data-testid=sound-route]', { state: 'detached', timeout: 3000 });
+  await q.waitForFunction(() => document.querySelector('[data-testid=engine-state]')?.textContent.includes('DDJ-400'), null, { timeout: 3000 });
+  await c2.close();
+});
+
 await test('aucune erreur JavaScript', async () => assert(errs.length === 0, errs.join(' | ')));
 await b.close();
 const ok = results.filter(Boolean).length;

@@ -4,6 +4,7 @@ import { Library } from './components/Library';
 import { Mixer } from './components/Mixer';
 import { SettingsModal } from './components/Settings';
 import { Toasts, TopBar } from './components/TopBar';
+import { SoundRoute } from './components/SoundRoute';
 import { WaveformStack } from './components/Waveforms';
 import { useShortcuts } from './lib/useShortcuts';
 import { useEngine } from './store/engine';
@@ -94,6 +95,7 @@ export default function App() {
         <MobileLayout />
         <SettingsModal />
         <Toasts />
+        <SoundRoute />
         <EngineOverlay />
         <DropZone />
       </>
@@ -118,6 +120,7 @@ export default function App() {
       </div>
       <SettingsModal />
       <Toasts />
+      <SoundRoute />
       <EngineOverlay />
       <DropZone />
     </div>

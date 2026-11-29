@@ -75,6 +75,8 @@ interface EngineState {
   fx: FxSlotState[][];
   analysisPending: number;
   midiPorts: string[];
+  /** Web: controller whose sound card could not be selected automatically. */
+  sinkNeeded: string | null;
   webAudioState: string;
   setStatus(s: EngineStatus): void;
   setDeck(d: number, p: Partial<DeckMeta>): void;
@@ -96,6 +98,7 @@ export const useEngine = create<EngineState>((set, get) => ({
   fx: [defaultFx(), defaultFx()],
   analysisPending: 0,
   midiPorts: [],
+  sinkNeeded: null,
   webAudioState: 'suspended',
   setStatus(s) {
     set({ status: s, statusAt: performance.now() });
