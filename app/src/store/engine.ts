@@ -77,6 +77,8 @@ interface EngineState {
   midiPorts: string[];
   /** Web: controller whose sound card could not be selected automatically. */
   sinkNeeded: string | null;
+  /** Built-in controller profile in use ('' = personal mapping). */
+  midiProfile: string;
   webAudioState: string;
   setStatus(s: EngineStatus): void;
   setDeck(d: number, p: Partial<DeckMeta>): void;
@@ -99,6 +101,7 @@ export const useEngine = create<EngineState>((set, get) => ({
   analysisPending: 0,
   midiPorts: [],
   sinkNeeded: null,
+  midiProfile: '',
   webAudioState: 'suspended',
   setStatus(s) {
     set({ status: s, statusAt: performance.now() });

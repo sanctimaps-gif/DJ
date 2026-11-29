@@ -6,6 +6,7 @@ import { ACTIONS, comboFromEvent, findConflicts, RESERVED, DEFAULT_SHORTCUTS } f
 import type { AudioConfig, DeviceInfo, MappingEntry, MidiMessage } from '../lib/types';
 import { useEngine } from '../store/engine';
 import { ControllerWizard, MixxxImportButton } from './ControllerSetup';
+import { savePersonalProfile, activateBuiltinProfile } from '../lib/midiProfiles';
 import { useLibrary } from '../store/library';
 import { DEFAULT_PREFS, useUi } from '../store/ui';
 
@@ -278,6 +279,44 @@ function CopyRow() {
 
 const MIDI_KIND: Record<MidiMessage['kind'], MappingEntry['kind']> = { note_on: 'note', note_off: 'note', cc: 'cc', pitch_bend: 'pitchbend' };
 
+/** Applies a mapping and keeps it as the personal profile of the connected controller. */
+async function commitMapping(next: MappingEntry[]) {
+  await call('midi.set_mapping', { mapping: next });
+  useEngine.setState({ midiProfile: '' });
+  const port = useEngine.getState().midiPorts[0];
+  if (port) await savePersonalProfile(`${port} (perso)`, port, next);
+}
+
+/** Live view of what the controller sends and what NEXUS does with it. */
+function MidiMonitor() {
+  const [rows, setRows] = useState<{ t: number; port: string; msg: string; actions: string[] }[]>([]);
+  useEffect(() => {
+    fire('midi.monitor', { on: true });
+    const off = bridge.onEvent((name, d) => {
+      if (name !== 'midi.monitor') return;
+      const m = d.message;
+      const msg = `${m.kind === 'cc' ? 'CC' : m.kind === 'pitch_bend' ? 'PB' : m.kind === 'note_off' ? 'Note off' : 'Note'} canal ${m.channel + 1} n°${m.data1} = ${m.value}`;
+      setRows((r) => [{ t: Date.now() + Math.random(), port: d.port, msg, actions: d.actions }, ...r].slice(0, 8));
+    });
+    return () => {
+      off?.();
+      fire('midi.monitor', { on: false });
+    };
+  }, []);
+  return (
+    <div className="mb-2 rounded-md border border-ink-600 p-2" data-testid="midi-monitor">
+      <div className="label mb-1">Moniteur : touchez une commande de la platine</div>
+      {rows.length === 0 && <div className="text-[11px] text-ink-400">Rien reçu pour l’instant. Si rien n’apparaît quand vous appuyez sur la platine : câble USB, autorisation MIDI du navigateur (Chrome / Edge), ou un autre logiciel DJ (Rekordbox) qui occupe la platine — fermez-le.</div>}
+      {rows.map((r) => (
+        <div key={r.t} className="flex gap-2 text-[11px]">
+          <span className="lcd w-44 text-ink-300">{r.msg}</span>
+          <span className={r.actions.length ? 'text-ok' : 'text-warn'}>{r.actions.length ? `→ ${r.actions.join(', ')}` : '→ aucune action (commande non reconnue)'}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function ControllerSensitivity({ onMapping }: { onMapping: (m: MappingEntry[]) => void }) {
   const { prefs, setPrefs, toast } = useUi();
   const flip = async (re: RegExp, label: string) => {
@@ -285,9 +324,9 @@ function ControllerSensitivity({ onMapping }: { onMapping: (m: MappingEntry[]) =
     let n = 0;
     const next = m.map((e) => (re.test(e.action) && e.control !== 'button' ? (n++, { ...e, invert: !e.invert }) : e));
     if (!n) return toast('warning', `Aucune commande « ${label} » dans le mapping actuel.`);
-    await call('midi.set_mapping', { mapping: next });
+    await commitMapping(next);
     onMapping(next);
-    toast('success', `${label} : sens inversé (${n} commande${n > 1 ? 's' : ''}). Pensez à « Enregistrer le profil ».`);
+    toast('success', `${label} : sens inversé (${n} commande${n > 1 ? 's' : ''}), enregistré pour cette platine.`);
   };
   const o = { ...DEFAULT_PREFS.controller, ...(prefs.controller ?? {}) };
   const set = (p: Partial<typeof o>) => {
@@ -326,6 +365,7 @@ function ControllerSensitivity({ onMapping }: { onMapping: (m: MappingEntry[]) =
 function ControllersTab() {
   const { prefs, setPrefs, toast } = useUi();
   const ports = useEngine((s) => s.midiPorts);
+  const midiProfile = useEngine((s) => s.midiProfile);
   const [mapping, setMapping] = useState<MappingEntry[]>([]);
   const [actions, setActions] = useState<string[]>([]);
   const [learnAction, setLearnAction] = useState<string | null>(null);
@@ -343,6 +383,9 @@ function ControllersTab() {
     void call<any[]>('midi.profiles').then(setProfiles).catch(() => {});
     void call<any[]>('midi.builtin').then(setBuiltin).catch(() => {});
   }, []);
+  useEffect(() => {
+    void call<MappingEntry[]>('midi.get_mapping').then(setMapping).catch(() => {});
+  }, [midiProfile, ports]);
 
   useEffect(() => {
     if (!learnAction) return;
@@ -389,10 +432,27 @@ function ControllersTab() {
       <div>
         <h4 className="label mb-1">Contrôleurs MIDI</h4>
         <div className="mb-2 text-[12px] text-ink-300">{ports.length ? `Connectés : ${ports.join(', ')}` : 'Aucun contrôleur MIDI détecté (branchement à chaud pris en charge).'}</div>
+        <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-ink-600 bg-ink-900 p-2 text-[12px]" data-testid="midi-profile-status">
+          <span className="flex-1">
+            Profil utilisé : <b>{midiProfile ? `${midiProfile} (intégré à l’application)` : mapping.length ? `personnel (${mapping.length} commandes)` : 'aucun'}</b>
+          </span>
+          <button
+            className="btn on"
+            data-testid="use-builtin"
+            onClick={async () => {
+              const r = await activateBuiltinProfile();
+              setMapping(await call('midi.get_mapping'));
+              toast('success', `Profil intégré « ${r.name} » activé (${r.entries} commandes).`);
+            }}
+          >
+            Utiliser le profil intégré DDJ-400
+          </button>
+        </div>
+        <MidiMonitor />
         <div className="mb-2 flex flex-wrap items-center gap-1 rounded-md border border-turq/40 bg-turq/5 p-2">
           <button className="btn on" style={{ ['--accent' as any]: 'var(--color-turq)' }} onClick={() => setWizard(true)} data-testid="midi-wizard-open">🎛 Configurer ma platine (tout modèle)</button>
           <MixxxImportButton onDone={setMapping} />
-          <span className="w-full text-[10.5px] text-ink-400">Toute platine MIDI fonctionne : l’assistant vous demande de bouger chaque commande, puis le profil se recharge tout seul au branchement. Pioneer DDJ-400 / DDJ-FLX4 : profil intégré automatique.</span>
+          <span className="w-full text-[10.5px] text-ink-400">Pioneer DDJ (400, FLX4 et autres DDJ) : rien à faire, profil intégré automatique — reconnue même par ses messages. Autre marque : « Configurer ma platine » (2 minutes, aucun fichier à importer).</span>
         </div>
         <ControllerSensitivity onMapping={setMapping} />
         {wizard && <ControllerWizard onClose={() => setWizard(false)} onDone={setMapping} />}
@@ -417,18 +477,18 @@ function ControllersTab() {
               <span className="flex-1">{m.action}</span>
               <span className="text-ink-400">{m.control}</span>
               {m.control !== 'button' && (
-                <button className={`btn !h-5 !px-1 !text-[9.5px] ${m.invert ? 'on' : ''}`} title="Inverser le sens de cette commande (+ ↔ −)" onClick={() => { const n = mapping.map((x, k) => (k === i ? { ...x, invert: !x.invert } : x)); setMapping(n); void call('midi.set_mapping', { mapping: n }); }} data-testid={`invert-${i}`}>
+                <button className={`btn !h-5 !px-1 !text-[9.5px] ${m.invert ? 'on' : ''}`} title="Inverser le sens de cette commande (+ ↔ −)" onClick={() => { const n = mapping.map((x, k) => (k === i ? { ...x, invert: !x.invert } : x)); setMapping(n); void commitMapping(n); }} data-testid={`invert-${i}`}>
                   ⇅ {m.invert ? 'inversé' : 'sens'}
                 </button>
               )}
-              <button className="text-ink-300 hover:text-danger" onClick={() => { const n = mapping.filter((_, k) => k !== i); setMapping(n); void call('midi.set_mapping', { mapping: n }); }}>✕</button>
+              <button className="text-ink-300 hover:text-danger" onClick={() => { const n = mapping.filter((_, k) => k !== i); setMapping(n); void commitMapping(n); }}>✕</button>
             </div>
           ))}
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-1">
           <input className="input" value={profileName} onChange={(e) => setProfileName(e.target.value)} />
-          <button className="btn" onClick={async () => { await call('midi.save_profile', { name: profileName, device_match: ports[0] ?? '', mapping }); setProfiles(await call('midi.profiles')); toast('success', 'Profil MIDI enregistré.'); }}>Enregistrer le profil</button>
-          <select className="input" value="" onChange={async (e) => { const p = e.target.value.startsWith('builtin:') ? builtin[Number(e.target.value.slice(8))] : profiles.find((x) => String(x.id) === e.target.value); if (p) { setMapping(p.mapping); await call('midi.set_mapping', { mapping: p.mapping }); toast('success', `Profil « ${p.name} » chargé.`); } }}>
+          <button className="btn" onClick={async () => { await savePersonalProfile(profileName, ports[0] ?? '', mapping); setProfiles(await call('midi.profiles')); toast('success', 'Profil MIDI enregistré (utilisé à chaque branchement de cette platine).'); }}>Enregistrer le profil</button>
+          <select className="input" value="" onChange={async (e) => { if (e.target.value.startsWith('builtin:')) { const r = await activateBuiltinProfile(); setMapping(await call('midi.get_mapping')); toast('success', `Profil intégré « ${r.name} » activé.`); return; } const p = profiles.find((x) => String(x.id) === e.target.value); if (p) { setMapping(p.mapping); await commitMapping(p.mapping); toast('success', `Profil « ${p.name} » chargé.`); } }}>
             <option value="">Charger un profil…</option>
             {builtin.map((p, i) => <option key={'b' + i} value={'builtin:' + i}>{p.name} (intégré)</option>)}
             {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

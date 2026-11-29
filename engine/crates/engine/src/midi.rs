@@ -83,30 +83,45 @@ pub struct MappingEntry {
 /// Built-in controller profiles (auto-selected by device name).
 pub const BUILTIN_PROFILES: &[&str] = &[include_str!("../profiles/pioneer-ddj-400.json"), include_str!("../profiles/pioneer-ddj-flx4.json")];
 
+fn builtin_json(port: &str) -> Option<serde_json::Value> {
+    let all: Vec<serde_json::Value> = BUILTIN_PROFILES.iter().filter_map(|p| serde_json::from_str(p).ok()).collect();
+    let lp = port.to_lowercase();
+    let exact = all.iter().find(|v| {
+        let dm = v["device_match"].as_str().unwrap_or("").to_lowercase();
+        !dm.is_empty() && lp.contains(&dm)
+    });
+    // Other Pioneer DDJ names (driver variants, "PIONEER DDJ…", DDJ-SB3…): same core layout as the DDJ-400.
+    exact.or_else(|| if lp.contains("ddj") || lp.contains("pioneer") { all.first() } else { None }).cloned()
+}
+
 /// Returns (profile name, mapping) of a built-in profile matching the port name.
 pub fn builtin_for(port: &str) -> Option<(String, Vec<MappingEntry>)> {
-    for p in BUILTIN_PROFILES {
-        let v: serde_json::Value = serde_json::from_str(p).ok()?;
-        let dm = v["device_match"].as_str().unwrap_or("");
-        if !dm.is_empty() && port.to_lowercase().contains(&dm.to_lowercase()) {
-            let map: Vec<MappingEntry> = serde_json::from_value(v["mapping"].clone()).ok()?;
-            return Some((v["name"].as_str().unwrap_or(dm).to_string(), map));
+    let v = builtin_json(port)?;
+    let map: Vec<MappingEntry> = serde_json::from_value(v["mapping"].clone()).ok()?;
+    Some((v["name"].as_str().unwrap_or("Contrôleur").to_string(), map))
+}
+
+/// The default built-in profile (Pioneer DDJ-400).
+pub fn default_builtin() -> (String, Vec<MappingEntry>) {
+    let v: serde_json::Value = serde_json::from_str(BUILTIN_PROFILES[0]).expect("builtin profile");
+    (v["name"].as_str().unwrap_or("").to_string(), serde_json::from_value(v["mapping"].clone()).unwrap_or_default())
+}
+
+/// Recognizes a Pioneer DDJ by what it sends (whatever the port name):
+/// jog wheels (cc 0x21/0x22 around 64) or jog touch / PLAY / CUE notes on decks 1-2.
+pub fn looks_like_ddj(m: &MidiMessage) -> bool {
+    m.channel <= 1
+        && match m.kind {
+            MsgKind::Cc => (m.data1 == 0x21 || m.data1 == 0x22) && (56..=72).contains(&m.value) && m.value != 64,
+            MsgKind::NoteOn => m.data1 == 0x36 || m.data1 == 0x0B || m.data1 == 0x0C,
+            _ => false,
         }
-    }
-    None
 }
 
 /// SysEx sent to a built-in controller when it is connected (Pioneer: "send
 /// me the current position of every knob and fader").
 pub fn builtin_init_sysex(port: &str) -> Option<Vec<u8>> {
-    for p in BUILTIN_PROFILES {
-        let v: serde_json::Value = serde_json::from_str(p).ok()?;
-        let dm = v["device_match"].as_str().unwrap_or("");
-        if !dm.is_empty() && port.to_lowercase().contains(&dm.to_lowercase()) {
-            return serde_json::from_value(v["init_sysex"].clone()).ok();
-        }
-    }
-    None
+    serde_json::from_value(builtin_json(port)?["init_sysex"].clone()).ok()
 }
 
 /// Soft takeover ("pickup") for absolute controls whose value can change
@@ -335,6 +350,9 @@ mod tests {
         let play = map.iter().find(|e| e.action == "deck.a.play").unwrap();
         assert_eq!((play.channel, play.data1), (0, 0x0B));
         assert!(builtin_for("Some Other Controller").is_none());
+        assert_eq!(builtin_for("PIONEER DDJ-SB3").unwrap().0, "Pioneer DDJ-400");
+        assert!(looks_like_ddj(&parse(&[0xB0, 0x21, 0x41]).unwrap()));
+        assert!(!looks_like_ddj(&parse(&[0xB5, 0x21, 0x41]).unwrap()));
         assert_eq!(builtin_for("DDJ-FLX4 MIDI 1").unwrap().0, "Pioneer DDJ-FLX4");
     }
 

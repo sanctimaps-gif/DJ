@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { bridge, call, fire } from '../lib/engine';
 import { classify, parseMixxx } from '../lib/mixxx';
+import { savePersonalProfile } from '../lib/midiProfiles';
 import type { MappingEntry } from '../lib/types';
 import { useEngine } from '../store/engine';
 import { useUi } from '../store/ui';
@@ -100,10 +101,16 @@ export function ControllerWizard({ onClose, onDone }: { onClose: () => void; onD
 
   const finish = async () => {
     const port = ports[0] ?? '';
-    await call('midi.set_mapping', { mapping: map });
-    await call('midi.save_profile', { name: port || 'Mon contrôleur', device_match: port, mapping: map });
-    toast('success', `Platine configurée (${map.length} commandes) : le profil se recharge tout seul à chaque branchement.`, 7000);
-    onDone(map);
+    // A built-in profile is active (DDJ-400…): only the learned controls replace its entries.
+    const base = useEngine.getState().midiProfile ? await call<MappingEntry[]>('midi.get_mapping') : [];
+    const learned = new Set(map.map((e) => e.action));
+    const keys = new Set(map.map((e) => `${e.kind}:${e.channel}:${e.data1}`));
+    const merged = [...base.filter((e) => !learned.has(e.action) && !keys.has(`${e.kind}:${e.channel}:${e.data1}`)), ...map];
+    await call('midi.set_mapping', { mapping: merged });
+    useEngine.setState({ midiProfile: '' });
+    await savePersonalProfile(port ? `${port} (perso)` : 'Mon contrôleur', port, merged);
+    toast('success', `Platine configurée (${map.length} commandes apprises) : ce profil se recharge tout seul à chaque branchement.`, 7000);
+    onDone(merged);
     onClose();
   };
 
@@ -147,7 +154,7 @@ export function MixxxImportButton({ onDone }: { onDone: (m: MappingEntry[]) => v
   return (
     <>
       <button className="btn" onClick={() => input.current?.click()} data-testid="mixxx-import" title="Mixxx publie des mappings gratuits pour la plupart des contrôleurs (fichiers .midi.xml).">
-        Importer un mapping Mixxx (.xml)
+        Avancé : fichier Mixxx (.xml)
       </button>
       <input
         ref={input}
@@ -163,7 +170,8 @@ export function MixxxImportButton({ onDone }: { onDone: (m: MappingEntry[]) => v
             const r = parseMixxx(await f.text());
             if (!r.converted) throw new Error('Aucune commande directe dans ce fichier (tout passe par des scripts Mixxx) : utilisez « Configurer ma platine ».');
             await call('midi.set_mapping', { mapping: r.mapping });
-            await call('midi.save_profile', { name: r.name, device_match: ports[0] ?? '', mapping: r.mapping });
+            useEngine.setState({ midiProfile: '' });
+            await savePersonalProfile(r.name, ports[0] ?? '', r.mapping);
             onDone(r.mapping);
             toast(
               r.skipped ? 'warning' : 'success',

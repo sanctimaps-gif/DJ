@@ -258,6 +258,43 @@ await test('import d’un mapping Mixxx (.midi.xml)', async () => {
   await wait(300);
   assert((await st()).mixer.crossfader < 0.01, 'crossfader importé');
 });
+await test('moniteur : la commande reçue et l’action affichées', async () => {
+  await p.click('[data-testid=open-settings]').catch(() => {});
+  await p.click('[data-testid=tab-controllers]');
+  await p.waitForSelector('[data-testid=midi-monitor]');
+  await midi([0xb2, 0x08, 0x40]); // Mixxx-imported crossfader
+  await p.waitForFunction(() => document.querySelector('[data-testid=midi-monitor]')?.textContent.includes('mixer.crossfader'), null, { timeout: 3000 });
+});
+
+await test('bouton « Utiliser le profil intégré DDJ-400 » + reste après rechargement', async () => {
+  await p.click('[data-testid=use-builtin]');
+  await p.waitForFunction(() => document.querySelector('[data-testid=midi-profile-status]')?.textContent.includes('Pioneer DDJ-400'), null, { timeout: 3000 });
+  // An old personal profile saved without "override" must not replace the built-in one.
+  await p.evaluate(() => window.__nexusWeb.request('midi.save_profile', { name: 'ancien', device_match: 'DDJ-400', mapping: [{ kind: 'note', channel: 5, data1: 1, action: 'deck.a.play', control: 'button' }] }));
+  await p.reload();
+  await p.waitForFunction(() => window.__nexusWeb?.midi?.profileName === 'Pioneer DDJ-400', null, { timeout: 8000 });
+  await wait(1500);
+  const map = await p.evaluate(() => window.__nexusWeb.request('midi.get_mapping'));
+  assert(map.length > 100, `builtin kept after reload (${map.length})`);
+});
+
+await test('platine au nom inconnu reconnue à ses messages (jog / PLAY)', async () => {
+  const c3 = await b.newContext();
+  await c3.addInitScript(() => {
+    const input = { name: 'USB MIDI Device', state: 'connected', onmidimessage: null };
+    navigator.requestMIDIAccess = async () => ({ inputs: new Map([['in', input]]), outputs: new Map(), onstatechange: null });
+    window.__fakeMidi = { send: (b) => input.onmidimessage?.({ data: new Uint8Array(b) }) };
+  });
+  const q = await c3.newPage();
+  q.on('pageerror', (e) => errs.push(e.message));
+  await q.goto(base);
+  await q.waitForFunction(() => window.__nexusWeb?.midi?.access, null, { timeout: 15000 });
+  await q.waitForTimeout(500);
+  await q.evaluate(() => window.__fakeMidi.send([0xb0, 0x21, 0x41])); // jog edge turn
+  await q.waitForFunction(() => window.__nexusWeb.midi.profileName === 'Pioneer DDJ-400', null, { timeout: 3000 });
+  await c3.close();
+});
+
 await test('noms des cartes son masqués → bouton « Envoyer le son vers la platine »', async () => {
   const c2 = await b.newContext({ viewport: { width: 1366, height: 657 } });
   await c2.addInitScript(() => {

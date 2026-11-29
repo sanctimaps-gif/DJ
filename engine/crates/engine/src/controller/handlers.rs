@@ -774,6 +774,25 @@ impl Controller {
                 })
             }
             "midi.get_mapping" => Some(Ok(serde_json::to_value(&self.midi_map).unwrap_or(Value::Null))),
+            "midi.monitor" => {
+                self.midi_monitor = t!(a.boolean("on"));
+                ok()
+            }
+            "midi.use_builtin" => {
+                let ports = self.midi.as_ref().map(|m| m.connected()).unwrap_or_default();
+                let found = ports.iter().find_map(|p| crate::midi::builtin_for(p).map(|b| (p.clone(), b)));
+                let (port, (name, map)) = found.unwrap_or_else(|| (ports.first().cloned().unwrap_or_default(), crate::midi::default_builtin()));
+                self.midi_map = map;
+                self.midi_profile = name.clone();
+                self.leds.clear();
+                self.out.event("midi.profile", json!({"name": name, "port": port}));
+                let res = json!({"name": name, "entries": self.midi_map.len()});
+                lib_async!(move |l: &mut nexus_library::Library| -> anyhow::Result<Value> {
+                    l.set_setting("midi.mapping", &json!([]))?;
+                    Ok(res)
+                })
+            }
+            "midi.profile_name" => Some(Ok(json!(self.midi_profile))),
             "midi.options" => {
                 let o = &mut self.midi_opts;
                 if let Some(x) = a.get("bend").and_then(Value::as_f64) {

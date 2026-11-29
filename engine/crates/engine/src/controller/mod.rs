@@ -121,6 +121,7 @@ pub struct Controller {
     /// Controller sensitivity options (set by the UI with `midi.options`).
     pub(crate) midi_opts: MidiOptions,
     pub(crate) jog_touched: [bool; NUM_DECKS],
+    pub(crate) midi_monitor: bool,
     /// LED state last sent to the controller, keyed by (channel, note).
     leds: std::collections::HashMap<(u8, u8), bool>,
 }
@@ -303,6 +304,7 @@ impl Controller {
             pickup: Default::default(),
             midi_opts: Default::default(),
             jog_touched: [false; NUM_DECKS],
+            midi_monitor: false,
             leds: Default::default(),
         };
         c.open_audio(audio_cfg);
@@ -701,14 +703,13 @@ impl Controller {
             if !added.is_empty() || !removed.is_empty() {
                 self.out.event("midi.devices", json!({"connected": m.connected(), "added": added, "removed": removed}));
             }
-            // Built-in profile (e.g. Pioneer DDJ-400) when no personal mapping exists.
-            if self.midi_map.is_empty() || !self.midi_profile.is_empty() {
-                for port in &added {
-                    if let Some((name, map)) = crate::midi::builtin_for(port) {
-                        self.midi_map = map;
-                        self.midi_profile = name.clone();
-                        self.out.event("midi.profile", json!({"name": name, "port": port}));
-                    }
+            // Built-in profile (e.g. Pioneer DDJ-400): always applied to a recognized
+            // controller; a personal profile chosen by the user is applied after by the UI.
+            for port in &added {
+                if let Some((name, map)) = crate::midi::builtin_for(port) {
+                    self.midi_map = map;
+                    self.midi_profile = name.clone();
+                    self.out.event("midi.profile", json!({"name": name, "port": port}));
                 }
             }
         }
@@ -755,6 +756,13 @@ impl Controller {
             self.out.event("midi.message", json!({"port": port, "message": msg}));
             return;
         }
+        // Unknown name but a DDJ by its messages, and nothing mapped: use the DDJ-400 profile.
+        if self.midi_map.is_empty() && crate::midi::looks_like_ddj(&msg) {
+            let (name, map) = crate::midi::default_builtin();
+            self.midi_map = map;
+            self.midi_profile = name.clone();
+            self.out.event("midi.profile", json!({"name": name, "port": port, "detected": true}));
+        }
         // 14-bit controls: remember LSBs (cc 0x20..0x3F) of mapped MSBs.
         if msg.kind == crate::midi::MsgKind::Cc && (0x20..0x40).contains(&msg.data1) {
             let msb = msg.data1 - 0x20;
@@ -774,6 +782,10 @@ impl Controller {
                 }
             }
             handlers::midi_action(self, &e.action, v, e.scale.unwrap_or(1.0 / 128.0));
+        }
+        if self.midi_monitor {
+            let actions: Vec<&str> = self.midi_map.iter().filter(|e| e.matches(&msg)).map(|e| e.action.as_str()).collect();
+            self.out.event("midi.monitor", json!({"port": port, "message": msg, "actions": actions}));
         }
     }
 }

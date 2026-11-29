@@ -37,6 +37,19 @@ export const ACTIONS: string[] = [
 type Profile = { name: string; device_match: string; mapping: MapEntry[]; init_sysex?: number[] };
 export const BUILTIN = [ddj400 as Profile, flx4 as Profile];
 
+/** Built-in profile for a port name; other Pioneer DDJ names fall back to the DDJ-400 layout. */
+export function builtinFor(port: string): Profile | undefined {
+  const lp = port.toLowerCase();
+  return BUILTIN.find((b) => lp.includes(b.device_match.toLowerCase())) ?? (/ddj|pioneer/.test(lp) ? BUILTIN[0] : undefined);
+}
+
+/** Recognizes a Pioneer DDJ by what it sends (jogs, jog touch, PLAY, CUE on decks 1-2). */
+export function looksLikeDdj(m: { kind: string; channel: number; data1: number; value: number }): boolean {
+  if (m.channel > 1) return false;
+  if (m.kind === 'cc') return (m.data1 === 0x21 || m.data1 === 0x22) && m.value >= 56 && m.value <= 72 && m.value !== 64;
+  return m.kind === 'note_on' && (m.data1 === 0x36 || m.data1 === 0x0b || m.data1 === 0x0c);
+}
+
 type Req = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
 type Emit = (name: string, data: unknown) => void;
 
@@ -81,7 +94,6 @@ export class WebMidi {
   learn = false;
   mapping: MapEntry[] = [];
   profileName = '';
-  private userMapping = false;
   private connected = new Set<string>();
   private lsb = new Map<string, number>();
   private leds = new Map<string, boolean>();
@@ -100,7 +112,7 @@ export class WebMidi {
   constructor(private req: Req, private emit: Emit, saved: MapEntry[] | undefined) {
     if (saved && saved.length) {
       this.mapping = saved;
-      this.userMapping = true;
+
     }
   }
 
@@ -138,17 +150,14 @@ export class WebMidi {
     for (const port of added) {
       // Ask the controller for the current position of every knob / fader,
       // so the software starts in the same state as the hardware.
-      const sx = BUILTIN.find((b) => port.toLowerCase().includes(b.device_match.toLowerCase()))?.init_sysex;
+      const sx = builtinFor(port)?.init_sysex;
       if (sx && this.access.sysexEnabled) setTimeout(() => this.sendTo(port, sx), 250);
     }
     for (const port of added) {
-      const p = BUILTIN.find((b) => port.toLowerCase().includes(b.device_match.toLowerCase()));
-      if (p && (!this.userMapping || this.profileName)) {
-        this.mapping = p.mapping;
-        this.profileName = p.name;
-        this.leds.clear();
-        this.emit('midi.profile', { name: p.name, port });
-      }
+      // Built-in profile: always applied to a recognized controller (a personal
+      // profile explicitly chosen by the user is applied after by the UI).
+      const p = builtinFor(port);
+      if (p) this.applyBuiltin(p, port);
     }
   }
 
@@ -182,9 +191,27 @@ export class WebMidi {
     return apply;
   }
 
+  monitor = false;
+
+  private applyBuiltin(p: Profile, port: string, detected = false) {
+    this.mapping = p.mapping;
+    this.profileName = p.name;
+
+    this.leds.clear();
+    this.emit('midi.profile', { name: p.name, port, detected });
+  }
+
+  /** "Utiliser le profil intégré": back to the built-in profile of the connected controller. */
+  useBuiltin(): { name: string; entries: number } {
+    const port = this.ports().find((x) => builtinFor(x)) ?? this.ports()[0] ?? '';
+    const p = builtinFor(port) ?? BUILTIN[0];
+    this.applyBuiltin(p, port);
+    return { name: p.name, entries: p.mapping.length };
+  }
+
   setMapping(m: MapEntry[]) {
     this.mapping = m;
-    this.userMapping = m.length > 0;
+
     this.profileName = '';
   }
 
@@ -196,6 +223,8 @@ export class WebMidi {
       this.emit('midi.message', { port, message: m });
       return;
     }
+    // Unknown port name but a DDJ by its messages, and nothing mapped: use the DDJ-400 profile.
+    if (!this.mapping.length && looksLikeDdj(m)) this.applyBuiltin(BUILTIN[0], port, true);
     // 14-bit LSB (cc 0x20..0x3F) of a mapped MSB: remember and wait for the MSB.
     if (m.kind === 'cc' && m.data1 >= 0x20 && m.data1 < 0x40) {
       const msb = m.data1 - 0x20;
@@ -204,10 +233,13 @@ export class WebMidi {
         return;
       }
     }
+    const hits: string[] = [];
     for (const e of this.mapping) {
       if (e.kind !== kindOf(m) || e.channel !== m.channel || (m.kind !== 'pitch_bend' && e.data1 !== m.data1)) continue;
+      hits.push(e.action);
       void this.exec(e, m);
     }
+    if (this.monitor) this.emit('midi.monitor', { port, message: m, actions: hits });
   }
 
   private value(e: MapEntry, m: Msg): { pressed?: boolean; abs?: number; rel?: number } {

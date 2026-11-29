@@ -14,7 +14,7 @@ Les contrôleurs « HID » sans MIDI (rares, ex. certains anciens Traktor Kontro
 
 ## Pioneer DDJ-400 (profil intégré)
 
-Branchez la DDJ-400 en USB : le profil « Pioneer DDJ-400 » s’active tout seul (message « Profil intégré activé »), dans l’application comme sur le site.
+Branchez la DDJ-400 en USB : le profil « Pioneer DDJ-400 » s’active tout seul (message « Profil intégré activé »), dans l’application comme sur le site. Aucun fichier à importer. Il est utilisé même si la platine porte un autre nom (toute « DDJ » / « Pioneer »), ou si elle est reconnue à ses messages (jogs, PLAY, CUE). Un profil personnel ne le remplace que si vous l’avez créé vous-même (assistant, ⇅, « Enregistrer le profil ») ; le bouton « Utiliser le profil intégré DDJ-400 » revient au profil d’origine. Le **moniteur** (Paramètres → Contrôleurs) affiche chaque commande reçue et l’action déclenchée.
 
 | Contrôleur | NEXUS DJ |
 |---|---|

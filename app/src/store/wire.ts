@@ -7,6 +7,7 @@ import { useEngine } from './engine';
 import { useLibrary } from './library';
 import { loadSelected } from './actions';
 import { fmtBytes } from '../lib/format';
+import { personalProfileFor } from '../lib/midiProfiles';
 
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 function scheduleRefresh(ms = 400) {
@@ -25,6 +26,7 @@ export async function initialSync() {
   try {
     const settings = await call<Record<string, any>>('settings.get_all');
     if (settings['ui.prefs']) useUi.getState().setPrefs({ ...DEFAULT_PREFS, ...settings['ui.prefs'], shortcuts: { ...DEFAULT_PREFS.shortcuts, ...(settings['ui.prefs'].shortcuts ?? {}) } }, false);
+    void call<string>('midi.profile_name').then((n) => useEngine.setState({ midiProfile: n || '' })).catch(() => {});
     fire('midi.options', { ...DEFAULT_PREFS.controller, ...(useUi.getState().prefs.controller ?? {}) });
     const session = settings['session.decks'] as { deck: number; track_id: number; position: number }[] | undefined;
     if (useUi.getState().prefs.restoreSession && Array.isArray(session)) {
@@ -128,7 +130,8 @@ export function wire() {
         for (const p of data.removed ?? []) ui().toast('warning', `Contrôleur MIDI déconnecté : ${p}`);
         break;
       case 'midi.profile':
-        ui().toast('success', `Profil intégré « ${data.name} » activé pour ${data.port} — le contrôleur pilote NEXUS DJ.`, 6000);
+        useEngine.setState({ midiProfile: data.name });
+        ui().toast('success', data.detected ? `Platine reconnue à ses messages : profil intégré « ${data.name} » activé.` : `Profil intégré « ${data.name} » activé pour ${data.port} — le contrôleur pilote NEXUS DJ.`, 6000);
         break;
       case 'web.notice':
         ui().toast(data.level, data.text, 9000);
@@ -195,12 +198,11 @@ export function pushMixerState() {
 /** A personal profile saved for this controller (assistant / import) is reloaded when it is plugged in. */
 async function applySavedProfile(ports: string[]) {
   try {
-    const profiles = (await call<any[]>('midi.profiles')) ?? [];
     for (const port of ports) {
-      const p = profiles.filter((x) => x.device_match && port.toLowerCase().includes(String(x.device_match).toLowerCase())).pop();
+      const p = await personalProfileFor(port);
       if (p) {
         await call('midi.set_mapping', { mapping: p.mapping });
-        useUi.getState().toast('success', `Profil « ${p.name} » chargé pour ${port}.`, 5000);
+        useUi.getState().toast('success', `Profil personnel « ${p.name} » chargé pour ${port}.`, 5000);
         return;
       }
     }

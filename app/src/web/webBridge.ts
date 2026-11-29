@@ -1389,6 +1389,17 @@ export class WebBridge implements NexusBridge {
         this.saveKv('settings');
         return { entries: m.length };
       }
+      case 'midi.monitor':
+        if (this.midi) this.midi.monitor = !!a.on;
+        return ok;
+      case 'midi.use_builtin': {
+        const r = this.midi?.useBuiltin() ?? { name: '', entries: 0 };
+        this.settings['midi.mapping'] = [];
+        this.saveKv('settings');
+        return r;
+      }
+      case 'midi.profile_name':
+        return this.midi?.profileName ?? '';
       case 'midi.options':
         return this.midi?.setOptions(a) ?? {};
       case 'midi.builtin':
